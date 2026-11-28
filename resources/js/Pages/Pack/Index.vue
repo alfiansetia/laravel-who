@@ -165,6 +165,80 @@ function flattenItems(items) {
     return out;
 }
 
+function alphaIdx(idx) {
+    let n = idx;
+    let s = '';
+    do {
+        s = String.fromCharCode(97 + (n % 26)) + s;
+        n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return s;
+}
+
+function flattenPackRows(packOrItems) {
+    const raw = Array.isArray(packOrItems) ? packOrItems : (packOrItems?.items ?? []);
+    if (!raw.length) {
+        return [];
+    }
+    const sorted = [...raw].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.id ?? 0) - (b.id ?? 0));
+    let tops = sorted.filter((it) => !it.parent_id);
+    if (!tops.length) {
+        tops = sorted;
+    }
+    const out = [];
+    let topCounter = 1;
+    for (const top of tops) {
+        const topShow = top.show_number ?? true;
+        const topNo = topShow ? String(topCounter++) : '';
+        out.push({
+            item: top.item ?? '-',
+            qty: top.qty ?? '',
+            is_group: !!top.is_group,
+            level: 0,
+            display_no: topNo,
+        });
+        const linked = sorted.filter((c) => c.parent_id === top.id);
+        const nested = [...(top.children ?? []), ...(top.items ?? [])];
+        const seen = new Set(linked.map((c) => c.id));
+        for (const n of nested) {
+            if (n?.id == null || seen.has(n.id)) {
+                continue;
+            }
+            seen.add(n.id);
+            linked.push(n);
+        }
+        linked.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.id ?? 0) - (b.id ?? 0));
+        if (!linked.length) {
+            continue;
+        }
+        if (topShow) {
+            linked.forEach((child, ci) => {
+                const show = child.show_number ?? true;
+                out.push({
+                    item: child.item ?? '-',
+                    qty: child.qty ?? '',
+                    is_group: !!child.is_group,
+                    level: 1,
+                    display_no: show ? alphaIdx(ci) : '',
+                });
+            });
+        } else {
+            let cc = 1;
+            for (const child of linked) {
+                const show = child.show_number ?? true;
+                out.push({
+                    item: child.item ?? '-',
+                    qty: child.qty ?? '',
+                    is_group: !!child.is_group,
+                    level: 1,
+                    display_no: show ? String(cc++) : '',
+                });
+            }
+        }
+    }
+    return out;
+}
+
 function addFlatRow() {
     editForm.value.items.push({ item: '', qty: '' });
 }
@@ -260,11 +334,28 @@ query.fetch();
                     <button class="px-3 py-2" :class="activeTab === 'view' ? 'border-b-2 border-slate-900 font-semibold' : 'text-slate-500'" @click="activeTab = 'view'">Lihat</button>
                     <button class="px-3 py-2" :class="activeTab === 'edit' ? 'border-b-2 border-slate-900 font-semibold' : 'text-slate-500'" @click="activeTab = 'edit'">Edit Cepat</button>
                 </div>
-                <div v-if="activeTab === 'view'">
-                    <ol class="list-decimal space-y-1 pl-5 text-sm">
-                        <li v-for="(it, i) in flattenItems(detail?.items ?? [])" :key="i">{{ it.item }} — {{ it.qty }}</li>
-                    </ol>
-                    <p v-if="flattenItems(detail?.items ?? []).length === 0" class="text-sm text-slate-500">Tidak ada item.</p>
+                <div v-if="activeTab === 'view'" class="overflow-hidden rounded-lg border">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                                    <th class="w-12 px-3 py-2 text-center">No</th>
+                                    <th class="px-3 py-2">Item</th>
+                                    <th class="w-28 px-3 py-2 text-center">Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="(r, i) in flattenPackRows(detail)" :key="i" class="border-b last:border-0">
+                                    <td class="px-3 py-1.5 text-center text-slate-500">{{ r.display_no || '' }}</td>
+                                    <td class="px-3 py-1.5" :class="{ 'font-semibold': r.is_group && r.level === 0 }"><span :style="{ paddingLeft: `${r.level * 20}px` }" :class="{ 'font-semibold': r.is_group }">{{ r.item }}</span></td>
+                                    <td class="px-3 py-1.5 text-center">{{ r.is_group && r.level === 0 ? '' : (r.qty ?? '') }}</td>
+                                </tr>
+                                <tr v-if="!flattenPackRows(detail).length">
+                                    <td colspan="3" class="px-3 py-2 text-center text-sm text-slate-500">Tidak ada item.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
                 <div v-else class="space-y-3">
                     <div class="grid gap-3 sm:grid-cols-3">

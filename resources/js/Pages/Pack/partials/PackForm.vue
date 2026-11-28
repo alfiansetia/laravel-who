@@ -231,18 +231,28 @@ function applyTemplate(pack) {
     toast.success('Template ditambahkan.');
 }
 
+function alphaNo(idx) {
+    let n = idx;
+    let s = '';
+    do {
+        s = String.fromCharCode(97 + (n % 26)) + s;
+        n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return s;
+}
+
 const displayRows = computed(() => {
-    let n = 0;
+    let topCounter = 1;
     return rows.value.map((t) => {
-        n += 1;
-        const no = t.show_number ? String(n) : '';
-        const letters = 'abcdefghijklmnopqrstuvwxyz';
+        const topShow = t.show_number !== false;
+        const no = topShow ? String(topCounter++) : '';
         let ci = 0;
-        let cj = 0;
+        let cc = 1;
         const children = t.children.map((c) => {
+            const show = c.show_number !== false;
             let cno = '';
-            if (c.show_number) {
-                cno = t.is_group ? letters[ci++] ?? String(ci) : String(++cj);
+            if (show) {
+                cno = topShow ? alphaNo(ci++) : String(cc++);
             }
             return { ...c, no: cno };
         });
@@ -366,32 +376,32 @@ loadTemplates();
                     <div v-else class="divide-y">
                         <div v-for="(t, i) in displayRows" :key="i" class="px-3 py-2" :class="t.is_group && 'bg-amber-50/50'">
                             <div class="flex items-start gap-2">
-                                <span class="w-8 pt-2 text-xs font-semibold text-slate-500">{{ t.no }}</span>
-                                <div class="flex-1 space-y-1">
+                                <span class="w-8 shrink-0 pt-2 text-xs font-semibold text-slate-500">{{ t.no }}</span>
+                                <div class="min-w-0 flex-1 space-y-1.5">
                                     <div class="flex gap-2">
-                                        <Input v-model="rows[i].item" class="flex-1" :class="t.is_group && 'font-semibold'" :placeholder="t.is_group ? 'Nama grup...' : 'Nama item...'" />
-                                        <Input v-model="rows[i].qty" class="w-24" placeholder="Qty" :disabled="t.is_group" />
+                                        <Input v-model="rows[i].item" class="min-w-0 flex-1" :class="t.is_group && 'font-semibold'" :placeholder="t.is_group ? 'Nama grup...' : 'Nama item...'" />
+                                        <Input v-model="rows[i].qty" class="w-24 shrink-0" placeholder="Qty" :disabled="t.is_group" />
                                     </div>
-                                    <div v-for="(c, ci) in t.children" :key="ci" class="flex items-center gap-2 pl-6">
-                                        <span class="w-6 text-xs text-slate-400">{{ c.no }}</span>
-                                        <Input v-model="rows[i].children[ci].item" class="flex-1" placeholder="Anak..." />
-                                        <Input v-model="rows[i].children[ci].qty" class="w-24" placeholder="Qty" />
-                                        <span class="flex gap-1">
-                                            <Button variant="outline" size="sm" title="Naik" @click="moveChild(i, ci, -1)"><ArrowUp /></Button>
-                                            <Button variant="outline" size="sm" title="Turun" @click="moveChild(i, ci, 1)"><ArrowDown /></Button>
-                                            <Button variant="outline" size="sm" title="Jadikan baris atas" @click="outdentRow(i, ci)"><ArrowLeft /></Button>
-                                            <Button variant="outline" size="sm" :title="c.show_number ? 'Sembunyikan nomor' : 'Tampilkan nomor'" @click="toggleNumber(i, ci)"><Hash /></Button>
-                                            <Button variant="outline" size="sm" title="Hapus" @click="removeChild(i, ci)"><Trash2 /></Button>
-                                        </span>
+                                    <div class="flex flex-wrap gap-1">
+                                        <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Naik" @click="moveRow(i, -1)"><ArrowUp /></Button>
+                                        <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Turun" @click="moveRow(i, 1)"><ArrowDown /></Button>
+                                        <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Jadikan anak baris atas" @click="indentRow(i)"><ArrowRight /></Button>
+                                        <Button variant="outline" size="sm" class="h-7 w-7 p-0" :title="t.show_number ? 'Sembunyikan nomor' : 'Tampilkan nomor'" @click="toggleNumber(i)"><Hash /></Button>
+                                        <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Hapus" @click="removeRow(i)"><Trash2 /></Button>
+                                    </div>
+                                    <div v-for="(c, ci) in t.children" :key="ci" class="flex items-center gap-1.5 rounded-md border bg-slate-50/60 p-1.5">
+                                        <span class="w-6 shrink-0 text-center text-xs text-slate-400">{{ c.no }}</span>
+                                        <Input v-model="rows[i].children[ci].item" class="min-w-0 flex-1" placeholder="Anak..." />
+                                        <Input v-model="rows[i].children[ci].qty" class="w-20 shrink-0" placeholder="Qty" />
+                                        <div class="flex shrink-0 gap-1">
+                                            <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Naik" @click="moveChild(i, ci, -1)"><ArrowUp /></Button>
+                                            <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Turun" @click="moveChild(i, ci, 1)"><ArrowDown /></Button>
+                                            <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Jadikan baris atas" @click="outdentRow(i, ci)"><ArrowLeft /></Button>
+                                            <Button variant="outline" size="sm" class="h-7 w-7 p-0" :title="c.show_number ? 'Sembunyikan nomor' : 'Tampilkan nomor'" @click="toggleNumber(i, ci)"><Hash /></Button>
+                                            <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Hapus" @click="removeChild(i, ci)"><Trash2 /></Button>
+                                        </div>
                                     </div>
                                 </div>
-                                <span class="flex flex-col gap-1">
-                                    <Button variant="outline" size="sm" title="Naik" @click="moveRow(i, -1)"><ArrowUp /></Button>
-                                    <Button variant="outline" size="sm" title="Turun" @click="moveRow(i, 1)"><ArrowDown /></Button>
-                                    <Button variant="outline" size="sm" title="Jadikan anak baris atas" @click="indentRow(i)"><ArrowRight /></Button>
-                                    <Button variant="outline" size="sm" :title="t.show_number ? 'Sembunyikan nomor' : 'Tampilkan nomor'" @click="toggleNumber(i)"><Hash /></Button>
-                                    <Button variant="outline" size="sm" title="Hapus" @click="removeRow(i)"><Trash2 /></Button>
-                                </span>
                             </div>
                         </div>
                     </div>
