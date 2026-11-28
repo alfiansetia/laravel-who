@@ -14,6 +14,7 @@ import QcRadioGroup from './partials/QcRadioGroup.vue';
 import api from '@/lib/axios';
 import web from '@/lib/web';
 import { copyText } from '@/lib/export';
+import { flattenPackRows } from '@/lib/pack';
 
 const props = defineProps({
     title: { type: String, default: 'Form QC' },
@@ -234,10 +235,26 @@ async function getPL() {
     }
 }
 
+function packItemCount(pack) {
+    const flat = pack?.items ?? [];
+    return flattenPackRows(pack).length || flat.length;
+}
+
 function addPackItems(pack) {
-    (pack.items ?? []).forEach((it) => {
-        const qty = String(it.qty ?? '').trim();
-        addKel(qty ? `${it.item} (${qty})` : String(it.item ?? ''), true);
+    const flat = pack?.items ?? [];
+    // Urutan + nomor ikut logic grup (flattenedFor): header grup masuk
+    // sebagai baris pemisah (N/A) supaya jelas item di bawahnya
+    // termasuk grup yang mana; item daun masuk tercentang Ada.
+    const flatRows = flat.map((it) => ({ item: it.item, qty: it.qty, is_group: !!it.is_group, level: 0 }));
+    const list = flattenPackRows(pack).length ? flattenPackRows(pack) : flatRows;
+    list.forEach((r) => {
+        if (r.is_group) {
+            addKel(String(r.item ?? ''), false);
+            return;
+        }
+        const qty = String(r.qty ?? '').trim();
+        const indent = r.level === 1 ? '  ' : '';
+        addKel(qty ? `${indent}${r.item} (${qty})` : `${indent}${String(r.item ?? '')}`, true);
     });
     packModalOpen.value = false;
     generatePreview();
@@ -586,7 +603,7 @@ onMounted(() => {
                     class="w-full justify-start"
                     @click="addPackItems(pack)"
                 >
-                    <Package /> {{ pack.name ?? `Pack #${pack.id}` }} ({{ (pack.items ?? []).length }} item)
+                    <Package /> {{ pack.name ?? `Pack #${pack.id}` }} ({{ packItemCount(pack) }} item)
                 </Button>
             </div>
             <template #footer>
