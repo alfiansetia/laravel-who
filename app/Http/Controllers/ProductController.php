@@ -67,7 +67,7 @@ class ProductController extends Controller
 
     public function show(Request $request, $id)
     {
-        $data = Product::query()->with(['packs.items', 'sop.items', 'images', 'pltbb'])->find($id);
+        $data = Product::query()->with(['packs.vendor', 'packs.items', 'sop.items', 'images', 'pltbb'])->find($id);
         if (! $data) {
             if ($request->wantsJson()) {
                 return $this->sendNotFound();
