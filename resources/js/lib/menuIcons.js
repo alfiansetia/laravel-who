@@ -1,6 +1,7 @@
 import {
     Activity,
     ArrowDownToLine,
+    ArrowLeftRight,
     BadgeCheck,
     Barcode,
     Box,
@@ -47,6 +48,7 @@ import {
 const menuIcons = {
     Activity,
     ArrowDownToLine,
+    ArrowLeftRight,
     BadgeCheck,
     Barcode,
     Box,

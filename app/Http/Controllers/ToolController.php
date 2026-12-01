@@ -87,6 +87,13 @@ class ToolController extends Controller
         ]);
     }
 
+    public function compareList(): Response
+    {
+        return Inertia::render('CompareList/Index', [
+            'title' => 'Banding Tabel',
+        ]);
+    }
+
     public function print_resi(): Response
     {
         return Inertia::render('PrintResi/Index', [

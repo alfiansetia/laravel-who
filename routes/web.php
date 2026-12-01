@@ -135,6 +135,7 @@ Route::get('tools/scoreboard', [ToolController::class, 'scoreboard'])->name('too
 Route::get('tools/ocr', [ToolController::class, 'ocr'])->name('tools.ocr');
 Route::get('tools/barcode-reader', [ToolController::class, 'barcodeReader'])->name('tools.barcode_reader');
 Route::get('tools/spreadsheet', [ToolController::class, 'spreadsheet'])->name('tools.spreadsheet');
+Route::get('tools/compare-list', [ToolController::class, 'compareList'])->name('tools.compare_list');
 
 Route::get('tools/file-search', [FileSearchController::class, 'index'])->name('tools.file_search');
 Route::get('tools/file-search/data', [FileSearchController::class, 'getData'])->name('tools.file_search.data');

@@ -90,6 +90,7 @@ class HomeController extends Controller
                     ['route' => 'tools.suhu', 'icon' => 'Thermometer', 'title' => 'Form Ruangan', 'desc' => 'Generate form pencatatan suhu'],
                     ['route' => 'tools.pembersihan', 'icon' => 'Package', 'title' => 'Pembersihan Palet', 'desc' => 'Form perawatan dan pembersihan palet'],
                     ['route' => 'tools.spreadsheet', 'icon' => 'Table2', 'title' => 'PLTBB', 'desc' => 'Spreadsheet PLTBB'],
+                    ['route' => 'tools.compare_list', 'icon' => 'ArrowLeftRight', 'title' => 'Banding Tabel', 'desc' => 'Bandingkan dua daftar Excel/CSV'],
                     ['route' => 'settings.index', 'icon' => 'Settings', 'title' => 'Setting', 'desc' => 'Pengaturan aplikasi'],
                 ]),
             ],
