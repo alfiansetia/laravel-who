@@ -169,12 +169,7 @@ async function pickDo(val) {
             if (d.note_to_wh !== false && d.note_to_wh != null) {
                 noteToWh = String(d.note_to_wh).replace(/\n/g, '<br>');
             }
-            const existingDo = String(form.value.do ?? '').trim();
-            if (!existingDo) {
-                form.value.do = name;
-            } else if (name && !existingDo.toLowerCase().split(/[\s,;&\r\n]+/).includes(name.toLowerCase())) {
-                form.value.do = `${existingDo}\n${name}`;
-            }
+            form.value.do = name;
             form.value.up = up;
             form.value.alamat = wrapAddress(alamat);
             form.value.tujuan = tujuan;

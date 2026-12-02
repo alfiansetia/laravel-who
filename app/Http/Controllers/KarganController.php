@@ -321,7 +321,16 @@ class KarganController extends Controller
             $files[] = $this->buildDocxPath($kargan);
         }
 
-        $mergedName = 'kargan-gabungan-'.now()->format('Ymd-His').'.docx';
+        $suffixes = $ordered->map(function ($kargan) {
+            $parts = explode('/', (string) $kargan->number);
+            $last = trim(end($parts));
+
+            return $last !== '' ? $last : (string) $kargan->number;
+        })->filter()->values()->all();
+
+        $mergedName = empty($suffixes)
+            ? 'kargan-gabungan-'.now()->format('Ymd-His').'.docx'
+            : Kargan::generateNameFile('kargan_'.implode(',', $suffixes)).'.docx';
         $mergedPath = storage_path('app/'.$mergedName);
         $this->mergeDocxBodies($files, $mergedPath);
 
