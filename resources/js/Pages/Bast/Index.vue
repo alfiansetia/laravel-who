@@ -31,6 +31,7 @@ const searchBox = ref(props.filters.search ?? '');
 
 const selected = ref([]);
 const columns = [
+    { key: 'no', label: 'No', mono: true },
     { key: 'do', label: 'No DO', mono: true },
     { key: 'name', label: 'Kepada' },
     { key: 'city', label: 'Kota' },
@@ -38,7 +39,7 @@ const columns = [
 const perPageOptions = [10, 25, 50, 100, 200];
 
 const mainExportRows = computed(() =>
-    query.rows.value.map((r) => ({ do: r.do ?? '', name: r.name ?? '', city: r.city ?? '' })),
+    query.rows.value.map((r) => ({ no: r.no ?? '', do: r.do ?? '', name: r.name ?? '', city: r.city ?? '' })),
 );
 
 function goCreate() {
@@ -81,12 +82,12 @@ query.fetch();
     <AppLayout>
         <PageHeader :title="title">
             <template #actions>
-                <Button variant="outline" size="sm" @click="copyRows(mainExportRows, ['do', 'name', 'city'], 'bast')"><Copy /> Salin</Button>
+                <Button variant="outline" size="sm" @click="copyRows(mainExportRows, ['no', 'do', 'name', 'city'], 'bast')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus ({{ selected.length }})</Button>
                 <Button size="sm" @click="goCreate"><Plus /> Tambah</Button>
             </template>
         </PageHeader>
-        <TableToolbar v-model="searchBox" placeholder="Cari DO, nama, kota..." @search="query.setSearch">
+        <TableToolbar v-model="searchBox" placeholder="Cari no, DO, nama, kota..." @search="query.setSearch">
             <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
         </TableToolbar>
         <DataTable
@@ -108,6 +109,7 @@ query.fetch();
             @update:selected="selected = $event"
             @row-click="goEdit"
         >
+            <template #cell-no="{ row }"><b>{{ row.no ?? '-' }}</b></template>
             <template #cell-do="{ row }"><b>{{ row.do ?? '-' }}</b></template>
             <template #cell-name="{ row }">{{ row.name ?? '-' }}</template>
             <template #cell-city="{ row }">{{ row.city ?? '-' }}</template>

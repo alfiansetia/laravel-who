@@ -22,6 +22,7 @@ const props = defineProps({
     mode: { type: String, default: 'create' },
     bast: { type: Object, default: null },
     products: { type: Array, default: () => [] },
+    nextNo: { type: [Number, String], default: '' },
 });
 
 const toast = useToast();
@@ -30,6 +31,7 @@ const { withBlock } = useBlock();
 const isEdit = computed(() => props.mode === 'edit');
 
 const form = ref({
+    no: props.bast?.no ?? props.nextNo ?? '',
     do: props.bast?.do ?? '',
     name: props.bast?.name ?? '',
     address: props.bast?.address ?? '',
@@ -353,6 +355,9 @@ if (isEdit.value) {
                 </FormField>
                 <FormField label="Alamat Lengkap" required :error="errors.address?.[0]">
                     <Textarea v-model="form.address" rows="4" placeholder="Alamat Pengiriman" />
+                </FormField>
+                <FormField label="No" :error="errors.no?.[0]">
+                    <Input v-model="form.no" type="number" min="1" placeholder="No urut BAST..." />
                 </FormField>
                 <FormField label="Kota" required :error="errors.city?.[0]">
                     <Input v-model="form.city" placeholder="Kota..." />

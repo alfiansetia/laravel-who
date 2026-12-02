@@ -17,6 +17,7 @@ class StoreBastRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'no' => 'nullable|integer|min:1',
             'name' => 'required|string|max:250',
             'address' => 'required|string|max:250',
             'city' => 'required|string|max:250',

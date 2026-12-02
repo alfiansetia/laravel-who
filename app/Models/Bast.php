@@ -10,7 +10,7 @@ class Bast extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['do', 'name', 'address', 'city'];
+    protected $fillable = ['no', 'do', 'name', 'address', 'city'];
 
     public function details(): HasMany
     {

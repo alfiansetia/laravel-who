@@ -47,11 +47,12 @@ class BastController extends Controller
                     $q->where('do', 'like', "%{$keyword}%")
                         ->orWhere('name', 'like', "%{$keyword}%")
                         ->orWhere('city', 'like', "%{$keyword}%")
-                        ->orWhere('address', 'like', "%{$keyword}%");
+                        ->orWhere('address', 'like', "%{$keyword}%")
+                        ->orWhere('no', 'like', "%{$keyword}%");
                 });
             }
 
-            return $this->paginatedJson($request, $query, ['id', 'do', 'name', 'city', 'address', 'created_at']);
+            return $this->paginatedJson($request, $query, ['id', 'no', 'do', 'name', 'city', 'address', 'created_at']);
         }
 
         return Inertia::render('Bast/Index', [
@@ -72,6 +73,7 @@ class BastController extends Controller
         return Inertia::render('Bast/Create', [
             'title' => 'Create BAST',
             'products' => $products,
+            'nextNo' => (int) (Bast::max('no') ?? 0) + 1,
         ]);
     }
 
@@ -107,7 +109,11 @@ class BastController extends Controller
 
     public function store(StoreBastRequest $request)
     {
-        $bast = Bast::create($request->validated());
+        $validated = $request->validated();
+        if (empty($validated['no'])) {
+            $validated['no'] = (int) (Bast::max('no') ?? 0) + 1;
+        }
+        $bast = Bast::create($validated);
 
         if ($this->isApi($request)) {
             return $this->sendResponse($bast, 'Created!');
@@ -243,8 +249,9 @@ class BastController extends Controller
     {
         $bast->load('details.product');
 
-        // Format nama file: $bast->do ($bast->name) dengan karakter yang dilarang diubah jadi _
-        $filename = "{$bast->do} ({$bast->name})";
+        // Format nama file: "no. do (name)", contoh "178. CENT_OUT_18880 (RSUD)".
+        $prefix = $bast->no ? $bast->no.'. ' : '';
+        $filename = "{$prefix}{$bast->do} ({$bast->name})";
         $safeFilename = preg_replace('/[\/\\\\\:\*\?"<>\|]/', '_', $filename);
         $zipName = $safeFilename.'.zip';
         $zipPath = storage_path('app/'.$zipName);
@@ -458,7 +465,8 @@ class BastController extends Controller
         $template->setValue('name', htmlspecialchars($bast->name));
         $template->setValue('city', htmlspecialchars($bast->city));
         $template->cloneBlock('item_block', 0, true, false, $items);
-        $filename = "Tanda_Terima_{$bast->do}_{$bast->name}";
+        $prefix = $bast->no ? $bast->no.'. ' : '';
+        $filename = "{$prefix}Tanda_Terima_{$bast->do}_{$bast->name}";
         $safeFilename = preg_replace('/[\/\\\\\:\*\?"<>\|]/', '_', $filename);
         $path = storage_path('app/'.$safeFilename.'.docx');
         $template->saveAs($path);
@@ -479,7 +487,8 @@ class BastController extends Controller
         $template->setValue('name', htmlspecialchars($bast->name));
         $template->setValue('city', htmlspecialchars($bast->city));
         $template->cloneBlock('item_block', 0, true, false, $items);
-        $filename = "Training_{$bast->do}_{$bast->name}";
+        $prefix = $bast->no ? $bast->no.'. ' : '';
+        $filename = "{$prefix}Training_{$bast->do}_{$bast->name}";
         $safeFilename = preg_replace('/[\/\\\:\*\?"<>\|]/', '_', $filename);
         $path = storage_path('app/'.$safeFilename.'.docx');
         $template->saveAs($path);
@@ -501,7 +510,8 @@ class BastController extends Controller
         $template->setValue('city', htmlspecialchars($bast->city));
         $template->setValue('address', htmlspecialchars($bast->address));
         $template->cloneBlock('item_block', 0, true, false, $items);
-        $filename = "BAST_{$bast->do}_{$bast->name}";
+        $prefix = $bast->no ? $bast->no.'. ' : '';
+        $filename = "{$prefix}BAST_{$bast->do}_{$bast->name}";
         $safeFilename = preg_replace('/[\/\\\:\*\?"<>\|]/', '_', $filename);
         $path = storage_path('app/'.$safeFilename.'.docx');
         $template->saveAs($path);
