@@ -236,7 +236,8 @@ class AlamatBaruController extends Controller
 
     public function bast(Request $request, AlamatBaru $alamatBaru, DoServices $doServices)
     {
-        $no_do = $alamatBaru->do;
+        $doNumbers = AlamatBaru::parseDoNumbers($alamatBaru->do);
+        $no_do = $doNumbers[0] ?? trim((string) $alamatBaru->do);
         $bast = Bast::query()
             ->where('do', $no_do)
             ->first();

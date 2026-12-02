@@ -284,7 +284,7 @@
                                 <tr>
                                     <td class="style18" style="width: 100px;vertical-align: baseline">No DO</td>
                                     <td class="style18" style="width: 1px;vertical-align: baseline">:</td>
-                                    <td class="style18" colspan="2">{{ $data->do }} @if (!empty($data->epur))
+                                    <td class="style18" colspan="2">{!! nl2br(e($data->do)) !!} @if (!empty($data->epur))
                                             (<span style="font-size: 16pt">{{ $data->epur }}</span>)
                                         @endif
                                     </td>
@@ -495,7 +495,7 @@
                     <tr>
                         <td class="style22 kanan-dua kiri-dua bawah-dua atas-dua" colspan="4"
                             style="text-align: center; color: #FF0000">
-                            {{ $data->note }}</td>
+                            {!! nl2br(e($data->note)) !!}</td>
                     </tr>
                 @endif
 

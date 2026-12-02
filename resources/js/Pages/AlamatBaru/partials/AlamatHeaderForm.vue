@@ -169,7 +169,12 @@ async function pickDo(val) {
             if (d.note_to_wh !== false && d.note_to_wh != null) {
                 noteToWh = String(d.note_to_wh).replace(/\n/g, '<br>');
             }
-            form.value.do = name;
+            const existingDo = String(form.value.do ?? '').trim();
+            if (!existingDo) {
+                form.value.do = name;
+            } else if (name && !existingDo.toLowerCase().split(/[\s,;&\r\n]+/).includes(name.toLowerCase())) {
+                form.value.do = `${existingDo}\n${name}`;
+            }
             form.value.up = up;
             form.value.alamat = wrapAddress(alamat);
             form.value.tujuan = tujuan;
@@ -286,7 +291,7 @@ defineExpose({ form, save });
                     <Input v-model="form.tlp" placeholder="Tlp" />
                 </FormField>
                 <FormField label="No DO" required class="sm:col-span-2" :error="errors.do?.[0]">
-                    <Input v-model="form.do" placeholder="No DO" />
+                    <Textarea v-model="form.do" rows="3" placeholder="No DO, pisahkan dengan Enter / , / & — contoh: CENT/OUT/18097" />
                 </FormField>
                 <FormField>
                     <div class="flex flex-wrap items-center justify-between gap-2">
