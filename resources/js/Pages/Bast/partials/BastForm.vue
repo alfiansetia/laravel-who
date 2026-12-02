@@ -356,14 +356,14 @@ if (isEdit.value) {
                 <FormField label="Alamat Lengkap" required :error="errors.address?.[0]">
                     <Textarea v-model="form.address" rows="4" placeholder="Alamat Pengiriman" />
                 </FormField>
-                <FormField label="No" :error="errors.no?.[0]">
-                    <Input v-model="form.no" type="number" min="1" placeholder="No urut BAST..." />
-                </FormField>
                 <FormField label="Kota" required :error="errors.city?.[0]">
                     <Input v-model="form.city" placeholder="Kota..." />
                 </FormField>
                 <FormField label="No Surat Jalan / DO" required :error="errors.do?.[0]">
                     <Input v-model="form.do" placeholder="Nomor DO" class="font-bold" />
+                </FormField>
+                <FormField label="No" :error="errors.no?.[0]">
+                    <Input v-model="form.no" type="number" min="1" placeholder="No urut BAST..." />
                 </FormField>
             </div>
         </div>
