@@ -73,7 +73,7 @@ class BastController extends Controller
         return Inertia::render('Bast/Create', [
             'title' => 'Create BAST',
             'products' => $products,
-            'nextNo' => (int) (Bast::max('no') ?? 0) + 1,
+            'nextNo' => Bast::nextNo(),
         ]);
     }
 
@@ -110,10 +110,7 @@ class BastController extends Controller
     public function store(StoreBastRequest $request)
     {
         $validated = $request->validated();
-        if (empty($validated['no'])) {
-            $validated['no'] = (int) (Bast::max('no') ?? 0) + 1;
-        }
-        $bast = Bast::create($validated);
+        $bast = Bast::createWithNextNo($validated);
 
         if ($this->isApi($request)) {
             return $this->sendResponse($bast, 'Created!');

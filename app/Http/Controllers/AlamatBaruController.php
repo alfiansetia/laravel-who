@@ -257,8 +257,7 @@ class AlamatBaruController extends Controller
 
             return redirect()->back()->with('error', 'DO tidak ditemukan!');
         }
-        $bast = Bast::create([
-            'no' => (int) (Bast::max('no') ?? 0) + 1,
+        $bast = Bast::createWithNextNo([
             'do' => $no_do,
             'address' => Str::replace("\n", ' ', $alamatBaru->alamat),
             'name' => $alamatBaru->tujuan,
