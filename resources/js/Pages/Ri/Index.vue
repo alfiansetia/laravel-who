@@ -248,6 +248,15 @@ function downloadCekImport() {
     window.open(`/api/ri/${encodeURIComponent(id)}/cek-import`, '_blank');
 }
 
+function downloadCekImportTerisi() {
+    const id = activeRow.value?.id;
+    if (!id) {
+        toast.error('Pilih RI terlebih dahulu.');
+        return;
+    }
+    window.open(`/api/ri/${encodeURIComponent(id)}/cek-import-terisi`, '_blank');
+}
+
 async function openDetail(row) {
     const seq = ++detailSeq;
     activeRow.value = row;
@@ -336,6 +345,7 @@ query.fetch();
                     <Button variant="outline" size="sm" @click="copyRows(productExportRows, ['code', 'desc', 'name', 'akl', 'qty_total', 'qty_done', 'qty_sisa'], 'item RI')"><Copy /> Salin</Button>
                     <Button variant="outline" size="sm" @click="downloadCsv(`ri-${detail?.name ?? activeRow?.name ?? 'detail'}-product`, productExportRows, ['code', 'desc', 'name', 'akl', 'qty_total', 'qty_done', 'qty_sisa'])"><Download /> CSV</Button>
                     <Button variant="outline" size="sm" @click="downloadCekImport"><FileSpreadsheet /> Cek Import</Button>
+                    <Button variant="outline" size="sm" @click="downloadCekImportTerisi"><FileSpreadsheet /> Cek Import Terisi</Button>
                     <LabelPrint :items="labelItems" :title="labelTitle" />
                 </div>
                 <DataTable

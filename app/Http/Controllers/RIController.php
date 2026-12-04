@@ -112,6 +112,55 @@ class RIController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
+    public function cekImportFilled(string $id, RIServices $riServices, POServices $poServices)
+    {
+        $ri = $riServices->detail((int) $id);
+
+        $riName = (string) ($ri['name'] ?? '');
+        $poName = (string) ($ri['origin'] ?? '');
+
+        // Vendor diutamakan dari PO (origin); item selalu dari RI agar
+        // kolom Datang = quantity_done dan lot/SN sesuai move lines RI.
+        $po = $this->findPo($poServices, $poName);
+        if ($po) {
+            $poName = (string) ($po['name'] ?? $poName);
+            $partner = $po['partner_detail'] ?? null;
+            $vendorName = CekImportService::vendorName(is_array($partner) ? $partner : null, $po['partner_id'] ?? null);
+            $vendorAddress = CekImportService::composeAddress(is_array($partner) ? $partner : null);
+        } else {
+            $vendorName = CekImportService::vendorName(null, $ri['partner_id'] ?? null);
+            $vendorAddress = $this->riAddress($ri);
+        }
+
+        $items = collect($ri['move_without_package_detail'] ?? [])->map(function ($line) {
+            [$code] = CekImportService::splitProduct($line['product_id'] ?? null);
+            $label = CekImportService::productLabel($line['product_id'] ?? null);
+
+            return [
+                'code' => $code,
+                'name' => $label !== '' ? $label : (string) ($line['name'] ?? ''),
+                'demand' => $line['product_uom_qty'] ?? 0,
+                'done' => $line['quantity_done'] ?? 0,
+            ];
+        })->all();
+
+        $lines = is_array($ri['move_line_ids_without_package_detail'] ?? null) ? $ri['move_line_ids_without_package_detail'] : [];
+        $blocks = CekImportService::productBlocks($lines);
+        // Tiap produk muncul di kedua sheet; gudang memilah pakai lot atau SN.
+        $lotGroups = $blocks;
+        $snGroups = array_map(fn ($b) => [
+            'name' => $b['name'],
+            'serials' => array_map(fn ($l) => (string) ($l['lot'] ?? ''), $b['lines']),
+        ], $blocks);
+        $noteWh = (string) ($ri['note_to_wh'] ?? '');
+
+        $path = CekImportService::buildFilled($poName, $riName, $vendorName, $vendorAddress, $noteWh, $items, $lotGroups, $snGroups);
+
+        return response()->download($path, CekImportService::filenameFilled($poName, $vendorName, $riName), [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
     private function findPo(POServices $poServices, string $origin): ?array
     {
         $origin = trim($origin);

@@ -90,6 +90,7 @@ Route::middleware(['stateful', 'throttle:api'])->group(function () {
     Route::get('ri', [RIController::class, 'index'])->name('api.ri.index');
     Route::get('ri/order-line', [RIController::class, 'order_line'])->name('api.ri.order_line');
     Route::get('ri/{id}/cek-import', [RIController::class, 'cekImport'])->name('api.ri.cek_import');
+    Route::get('ri/{id}/cek-import-terisi', [RIController::class, 'cekImportFilled'])->name('api.ri.cek_import_terisi');
     Route::get('ri/{id}', [RIController::class, 'detail'])->name('api.ri.detail');
 
     Route::get('firebase-config', function () {
