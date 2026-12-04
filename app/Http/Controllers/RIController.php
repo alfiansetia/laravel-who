@@ -81,11 +81,12 @@ class RIController extends Controller
             $vendorName = CekImportService::vendorName(is_array($partner) ? $partner : null, $po['partner_id'] ?? null);
             $vendorAddress = CekImportService::composeAddress(is_array($partner) ? $partner : null);
             $items = collect($po['order_line_detail'] ?? [])->map(function ($line) {
-                [$code, $name] = CekImportService::splitProduct($line['product_id'] ?? null);
+                [$code] = CekImportService::splitProduct($line['product_id'] ?? null);
+                $label = CekImportService::productLabel($line['product_id'] ?? null);
 
                 return [
                     'code' => $code,
-                    'name' => $name !== '' ? $name : (string) ($line['name'] ?? ''),
+                    'name' => $label !== '' ? $label : (string) ($line['name'] ?? ''),
                     'qty' => $line['product_qty'] ?? 0,
                 ];
             })->all();
@@ -93,11 +94,12 @@ class RIController extends Controller
             $vendorName = CekImportService::vendorName(null, $ri['partner_id'] ?? null);
             $vendorAddress = $this->riAddress($ri);
             $items = collect($ri['move_without_package_detail'] ?? [])->map(function ($line) {
-                [$code, $name] = CekImportService::splitProduct($line['product_id'] ?? null);
+                [$code] = CekImportService::splitProduct($line['product_id'] ?? null);
+                $label = CekImportService::productLabel($line['product_id'] ?? null);
 
                 return [
                     'code' => $code,
-                    'name' => $name !== '' ? $name : (string) ($line['name'] ?? ''),
+                    'name' => $label !== '' ? $label : (string) ($line['name'] ?? ''),
                     'qty' => $line['product_uom_qty'] ?? 0,
                 ];
             })->all();

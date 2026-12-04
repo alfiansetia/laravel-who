@@ -70,11 +70,12 @@ class POController extends Controller
         $vendorAddress = CekImportService::composeAddress(is_array($partner) ? $partner : null);
 
         $items = collect($po['order_line_detail'] ?? [])->map(function ($line) {
-            [$code, $name] = CekImportService::splitProduct($line['product_id'] ?? null);
+            [$code] = CekImportService::splitProduct($line['product_id'] ?? null);
+            $label = CekImportService::productLabel($line['product_id'] ?? null);
 
             return [
                 'code' => $code,
-                'name' => $name !== '' ? $name : (string) ($line['name'] ?? ''),
+                'name' => $label !== '' ? $label : (string) ($line['name'] ?? ''),
                 'qty' => $line['product_qty'] ?? 0,
             ];
         })->all();

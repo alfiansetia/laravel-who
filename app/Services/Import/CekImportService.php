@@ -81,7 +81,19 @@ class CekImportService
     }
 
     /**
+     * Label penuh produk Odoo "[KODE] Nama Barang" tanpa di-parse.
+     * Dipakai untuk kolom Nama Barang di cek import.
+     */
+    public static function productLabel(mixed $productId): string
+    {
+        $label = is_array($productId) ? ($productId[1] ?? '') : (string) $productId;
+
+        return trim((string) $label);
+    }
+
+    /**
      * Pecah label Odoo "[KODE] Nama Barang" menjadi [kode, nama].
+     * Dipakai untuk kolom Kode Barang di cek import.
      *
      * @return array{0: string, 1: string}
      */
