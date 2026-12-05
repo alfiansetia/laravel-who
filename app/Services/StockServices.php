@@ -131,7 +131,10 @@ class StockServices
     private static function mapQuantRow(array $item): array
     {
         $loc = get_name($item['location_id'] ?? null);
-        $lot = clean_lot_name(get_name($item['lot_id'] ?? null));
+        // Detail stock sengaja tampilkan nama lot apa adanya (termasuk titik/koma
+        // di ujung seperti "22E2." / "22E2,") karena itu penanda unik Odoo yang
+        // dibutuhkan untuk cek lot saat tarik DO. Jangan pakai clean_lot_name di sini.
+        $lot = trim((string) (get_name($item['lot_id'] ?? null) ?? ''));
         $pecah_code = pecah_code($item['product_id'] ?? null);
         $id = $pecah_code[0];
         $code = $pecah_code[1];
