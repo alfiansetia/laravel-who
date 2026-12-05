@@ -186,7 +186,9 @@ class BastController extends Controller
                     } elseif ($lot) {
                         return $lot;
                     }
-                })->implode(', ');
+
+                    return null;
+                })->filter()->unique()->values()->implode(', ');
             } else {
                 $values = '';
             }
