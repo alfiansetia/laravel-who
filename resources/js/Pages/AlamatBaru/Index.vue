@@ -31,7 +31,7 @@ const searchBox = ref(props.filters.search ?? '');
 
 const selected = ref([]);
 const columns = [
-    { key: 'do', label: 'No DO', mono: true },
+    { key: 'do', label: 'No DO', mono: true, wrap: true, maxWidth: '280px' },
     { key: 'tujuan', label: 'Tujuan' },
     { key: 'ekspedisi', label: 'Ekspedisi' },
     { key: 'koli', label: 'Koli', align: 'center' },
