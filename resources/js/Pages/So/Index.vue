@@ -181,13 +181,16 @@ async function openCek() {
     cekTable.setSearch('', 0);
     cekTable.setRows([]);
     cekTable.error.value = '';
-    cekOpen.value = true;
-    await fetchCek();
+    // Modal baru tampil setelah fetch berhasil (block overlay dulu selama load).
+    const ok = await fetchCek();
+    if (ok) {
+        cekOpen.value = true;
+    }
 }
 
 async function fetchCek() {
     if (!cekDate.value) {
-        return;
+        return false;
     }
     try {
         const res = await api.get('/so/cek-do', { params: { date: cekDate.value, per_page: 500 }, block: true });
@@ -197,8 +200,11 @@ async function fetchCek() {
         if (cekTotal.value > (body.data ?? []).length) {
             toast.warning(`Menampilkan ${(body.data ?? []).length} dari ${cekTotal.value} baris.`);
         }
+
+        return true;
     } catch {
         // toast error sudah ditangani interceptor axios
+        return false;
     }
 }
 
