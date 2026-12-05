@@ -57,8 +57,13 @@ function isInsideDateTimePanel(target) {
     return target?.closest?.('[data-datetime-panel]') != null;
 }
 
+// Panel DatePicker juga teleport ke body (data-date-panel) — perlakukan sama.
+function isInsideDatePanel(target) {
+    return target?.closest?.('[data-date-panel]') != null;
+}
+
 function isProtectedOutside(target) {
-    return isInsideSearchablePanel(target) || isInsideDateTimePanel(target) || isClipboardFallback(target) || isInsideConfirmDialog(target);
+    return isInsideSearchablePanel(target) || isInsideDateTimePanel(target) || isInsideDatePanel(target) || isClipboardFallback(target) || isInsideConfirmDialog(target);
 }
 
 function handlePointerDownOutside(e) {
