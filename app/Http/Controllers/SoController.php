@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DoServices;
 use App\Services\SoServices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 
 class SoController extends Controller
@@ -62,6 +64,47 @@ class SoController extends Controller
         $response = $so->detail($id);
 
         return $this->sendResponse($response);
+    }
+
+    /**
+     * Monitor SO yang masuk DO Center per tanggal confirmation (WIB).
+     * Frontend kirim satu tanggal (Y-m-d); backend expand ke range UTC
+     * 00:00:00–23:59:59 WIB untuk filter confirmation_date_so.
+     */
+    public function cekDo(Request $request, DoServices $do)
+    {
+        $perPage = min(max((int) $request->input('per_page', 200), 1), 500);
+        $page = max((int) $request->input('page', 1), 1);
+        $offset = ($page - 1) * $perPage;
+        $search = (string) ($request->input('search') ?? '');
+
+        $date = (string) ($request->input('date') ?? '');
+        try {
+            $day = Carbon::createFromFormat('Y-m-d', $date, 'Asia/Jakarta');
+            if (! $day || $day->format('Y-m-d') !== $date) {
+                throw new \InvalidArgumentException('Tanggal tidak valid');
+            }
+        } catch (\Throwable) {
+            $date = now('Asia/Jakarta')->format('Y-m-d');
+        }
+
+        $fromUtc = Carbon::createFromFormat('Y-m-d H:i:s', $date.' 00:00:00', 'Asia/Jakarta')
+            ->utc()->format('Y-m-d H:i:s');
+        $toUtc = Carbon::createFromFormat('Y-m-d H:i:s', $date.' 23:59:59', 'Asia/Jakarta')
+            ->utc()->format('Y-m-d H:i:s');
+
+        $response = $do->withGudang(2)->getAll($search, $perPage, $offset, '', '', $fromUtc, $toUtc);
+        $total = Arr::get($response, 'length', 0);
+        $data = Arr::get($response, 'records', []);
+
+        return response()->json([
+            'data' => $data,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'total_pages' => $perPage > 0 ? (int) ceil($total / $perPage) : 0,
+            'date' => $date,
+        ]);
     }
 
     public function mark_as_print(Request $request, int $id, SoServices $so)

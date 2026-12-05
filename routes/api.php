@@ -40,6 +40,7 @@ Route::middleware(['stateful', 'throttle:api'])->group(function () {
 
     Route::post('so/{id}/mark-as-print', [SoController::class, 'mark_as_print'])->name('api.so.mark_as_print');
     Route::post('so/{id}/mark-as-unprint', [SoController::class, 'mark_as_unprint'])->name('api.so.mark_as_unprint');
+    Route::get('so/cek-do', [SoController::class, 'cekDo'])->name('api.so.cek_do');
     Route::get('so', [SoController::class, 'index'])->name('api.so.index');
     Route::get('so/{id}', [SoController::class, 'detail'])->name('api.so.detail');
     Route::get('so-picking', [SoPickingController::class, 'index'])->name('api.so_picking.index');

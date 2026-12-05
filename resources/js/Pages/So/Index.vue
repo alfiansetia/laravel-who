@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Check, Copy, Download, Printer, RefreshCw, X } from '@lucide/vue';
+import { Check, Copy, Download, Printer, RefreshCw, Truck, X } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -143,6 +143,74 @@ function customerOf(row) {
 
 let detailSeq = 0;
 
+function todayLocal() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// ---- Modal Cek SO: DO Center per tanggal confirmation (default hari ini) ----
+const cekOpen = ref(false);
+const cekDate = ref(todayLocal());
+const cekSearchBox = ref('');
+const cekTotal = ref(0);
+const cekTable = useClientTable(null, {
+    perPage: 50,
+    searchKeys: ['name', 'origin', 'partner_id', 'confirmation_date_so', 'state', 'note_to_wh'],
+});
+const cekColumns = [
+    { key: 'name', label: 'No DO', mono: true },
+    { key: 'origin', label: 'No SO', mono: true },
+    { key: 'partner_id', label: 'Customer' },
+    { key: 'confirmation_date_so', label: 'Tgl Confirmation' },
+    { key: 'state', label: 'Status', align: 'center' },
+    { key: 'note_to_wh', label: 'Note WH' },
+];
+const cekExportRows = computed(() => cekTable.filtered.value.map((row) => ({
+    no_do: row.name ?? '',
+    no_so: row.origin ?? '',
+    customer: odooName(row.partner_id),
+    tgl_confirmation: formatOdooDate(row.confirmation_date_so ?? row.x_studio_field_0rSR5),
+    status: row.state ?? '',
+    note_wh: row.note_to_wh ?? '',
+})));
+
+async function openCek() {
+    cekDate.value = todayLocal();
+    cekSearchBox.value = '';
+    cekTable.setSearch('', 0);
+    cekTable.setRows([]);
+    cekTable.error.value = '';
+    cekOpen.value = true;
+    await fetchCek();
+}
+
+async function fetchCek() {
+    if (!cekDate.value) {
+        return;
+    }
+    try {
+        const res = await api.get('/so/cek-do', { params: { date: cekDate.value, per_page: 500 }, block: true });
+        const body = res.data ?? {};
+        cekTable.setRows(body.data ?? []);
+        cekTotal.value = Number(body.total ?? (body.data ?? []).length);
+        if (cekTotal.value > (body.data ?? []).length) {
+            toast.warning(`Menampilkan ${(body.data ?? []).length} dari ${cekTotal.value} baris.`);
+        }
+    } catch {
+        // toast error sudah ditangani interceptor axios
+    }
+}
+
+function onCekDateInput() {
+    fetchCek();
+}
+
+function onCekSearchInput(e) {
+    cekSearchBox.value = e.target.value;
+    cekTable.setSearch(e.target.value, 500);
+}
+
 async function openDetail(row) {
     const seq = ++detailSeq;
     activeRow.value = row;
@@ -198,7 +266,11 @@ query.fetch();
 
 <template>
     <AppLayout>
-        <PageHeader :title="title" />
+        <PageHeader :title="title">
+            <template #actions>
+                <Button variant="outline" size="sm" @click="openCek"><Truck /> Cek SO</Button>
+            </template>
+        </PageHeader>
         <TableToolbar v-model="searchBox" placeholder="Cari nomor SO..." :active-count="activeCount" @search="query.setSearch" @reset="resetFilter">
             <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
             <template #filters>
@@ -279,6 +351,44 @@ query.fetch();
                 <template #cell-unit_price1="{ row }">{{ row.unit_price1 ?? '-' }}</template>
             </DataTable>
             <p class="mt-2 border-t pt-2 text-sm"><b>Notes:</b> {{ detail?.note_to_wh ?? detail?.note ?? '-' }} <CopyButton :text="detail?.note_to_wh ?? detail?.note ?? ''" label="Notes" /></p>
+        </AppModal>
+        <AppModal v-model:open="cekOpen" size="2xl">
+            <template #title>
+                Cek SO — DO Center per tanggal
+                <CopyButton :text="cekDate" label="Tanggal" />
+            </template>
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+                <FormField label="Tanggal Confirmation">
+                    <Input v-model="cekDate" type="date" class="max-w-xs" @change="onCekDateInput" />
+                </FormField>
+                <Input :model-value="cekSearchBox" type="search" placeholder="Cari no DO / SO / customer..." class="max-w-xs" @input="onCekSearchInput" />
+                <Button variant="outline" size="sm" @click="copyRows(cekExportRows, ['no_do', 'no_so', 'customer', 'tgl_confirmation', 'status', 'note_wh'], 'cek SO')"><Copy /> Salin</Button>
+                <Button variant="outline" size="sm" @click="downloadCsv(`cek-so-${cekDate}`, cekExportRows, ['no_do', 'no_so', 'customer', 'tgl_confirmation', 'status', 'note_wh'])"><Download /> CSV</Button>
+            </div>
+            <DataTable
+                :columns="cekColumns"
+                :rows="cekTable.rows.value"
+                :loading="cekTable.loading.value"
+                :error="cekTable.error.value"
+                :page="cekTable.page.value"
+                :total-pages="cekTable.totalPages.value"
+                :total="cekTable.total.value"
+                :per-page="cekTable.perPage.value"
+                sortable
+                empty-title="Tidak ada DO Center di tanggal ini"
+                empty-message="Ubah tanggal confirmation."
+                @update:page="cekTable.setPage"
+                @update:per-page="cekTable.setPerPage"
+                @sort="cekTable.toggleSort"
+            >
+                <template #cell-name="{ row }"><b>{{ row.name ?? '-' }}</b></template>
+                <template #cell-origin="{ row }">{{ row.origin ?? '-' }}</template>
+                <template #cell-partner_id="{ row }">{{ customerOf(row) }}</template>
+                <template #cell-confirmation_date_so="{ row }">{{ formatOdooDate(row.confirmation_date_so ?? row.x_studio_field_0rSR5) }}</template>
+                <template #cell-state="{ row }">{{ row.state ?? '-' }}</template>
+                <template #cell-note_to_wh="{ row }">{{ truncate(row.note_to_wh, 40) }}</template>
+            </DataTable>
+            <p class="mt-2 border-t pt-2 text-sm">Total {{ cekTotal }} DO Center pada {{ cekDate }}.</p>
         </AppModal>
     </AppLayout>
 </template>
