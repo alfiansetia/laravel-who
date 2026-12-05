@@ -20,7 +20,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/axios';
 import { copyRows, downloadCsv } from '@/lib/export';
-import { formatOdooDate, isPrinted, odooName, truncate } from '@/lib/odoo';
+import { formatOdooDate, isPrinted, odooId, odooName, truncate } from '@/lib/odoo';
 
 const props = defineProps({
     title: { type: String, default: 'SO' },
@@ -175,6 +175,7 @@ const cekColumns = [
     { key: 'confirmation_date_so', label: 'Tgl Confirmation' },
     { key: 'state', label: 'Status', align: 'center' },
     { key: 'note_to_wh', label: 'Note WH' },
+    { key: 'aksi', label: 'Action', align: 'center' },
 ];
 const cekExportRows = computed(() => cekTable.filtered.value.map((row) => ({
     no_do: row.name ?? '',
@@ -225,6 +226,15 @@ function onCekDateInput() {
 function onCekSearchInput(e) {
     cekSearchBox.value = e.target.value;
     cekTable.setSearch(e.target.value, 500);
+}
+
+function printCekSo(row) {
+    const soId = odooId(row.sale_id);
+    if (!soId) {
+        toast.warning('SO tidak terkait DO ini.');
+        return;
+    }
+    window.open(`/so/${soId}/print`, '_blank');
 }
 
 async function openDetail(row) {
@@ -401,6 +411,11 @@ query.fetch();
                 <template #cell-confirmation_date_so="{ row }">{{ formatOdooDate(row.confirmation_date_so ?? row.x_studio_field_0rSR5) }}</template>
                 <template #cell-state="{ row }">{{ row.state ?? '-' }}</template>
                 <template #cell-note_to_wh="{ row }">{{ truncate(row.note_to_wh, 40) }}</template>
+                <template #cell-aksi="{ row }">
+                    <div class="flex justify-center gap-1" @click.stop>
+                        <Button variant="outline" size="sm" title="Print SO" @click.stop="printCekSo(row)"><Printer /></Button>
+                    </div>
+                </template>
             </DataTable>
             <p class="mt-2 border-t pt-2 text-sm">Total {{ cekTotal }} DO Center pada {{ cekDate }}.</p>
         </AppModal>
