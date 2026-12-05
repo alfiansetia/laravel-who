@@ -34,12 +34,13 @@ const columns = [
     { key: 'do', label: 'No DO', mono: true, wrap: true, maxWidth: '280px' },
     { key: 'tujuan', label: 'Tujuan' },
     { key: 'ekspedisi', label: 'Ekspedisi' },
+    { key: 'up', label: 'UP', wrap: true, maxWidth: '220px' },
     { key: 'koli', label: 'Koli', align: 'center' },
 ];
 const perPageOptions = [10, 25, 50, 100, 200];
 
 const mainExportRows = computed(() =>
-    query.rows.value.map((r) => ({ do: r.do ?? '', tujuan: r.tujuan ?? '', ekspedisi: r.ekspedisi ?? '', koli: r.total_koli ?? r.kolis_count ?? '' })),
+    query.rows.value.map((r) => ({ do: r.do ?? '', tujuan: r.tujuan ?? '', ekspedisi: r.ekspedisi ?? '', up: r.up ?? '', koli: r.total_koli ?? r.kolis_count ?? '' })),
 );
 
 function goCreate() {
@@ -77,12 +78,12 @@ query.fetch();
     <AppLayout>
         <PageHeader :title="title">
             <template #actions>
-                <Button variant="outline" size="sm" @click="copyRows(mainExportRows, ['do', 'tujuan', 'ekspedisi', 'koli'], 'alamat')"><Copy /> Salin</Button>
+                <Button variant="outline" size="sm" @click="copyRows(mainExportRows, ['do', 'tujuan', 'ekspedisi', 'up', 'koli'], 'alamat')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus ({{ selected.length }})</Button>
                 <Button size="sm" @click="goCreate"><Plus /> Tambah Data</Button>
             </template>
         </PageHeader>
-        <TableToolbar v-model="searchBox" placeholder="Cari DO, tujuan, ekspedisi..." @search="query.setSearch">
+        <TableToolbar v-model="searchBox" placeholder="Cari DO, tujuan, ekspedisi, UP..." @search="query.setSearch">
             <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
         </TableToolbar>
         <DataTable
@@ -107,6 +108,7 @@ query.fetch();
             <template #cell-do="{ row }"><b>{{ row.do ?? '-' }}</b></template>
             <template #cell-tujuan="{ row }">{{ row.tujuan ?? '-' }}</template>
             <template #cell-ekspedisi="{ row }">{{ row.ekspedisi ?? '-' }}</template>
+            <template #cell-up="{ row }">{{ row.up ?? '-' }}</template>
             <template #cell-koli="{ row }">{{ row.total_koli ?? '-' }} Koli</template>
         </DataTable>
     </AppLayout>
