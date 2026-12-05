@@ -42,7 +42,7 @@ class RIServices
         return $clone;
     }
 
-    public function getAll(string $query = 'CENT/IN', int $limit = 80, int $offset = 0, string $product_search = ''): array
+    public function getAll(string $query = 'CENT/IN', int $limit = 80, int $offset = 0, string $note_search = '', string $product_search = ''): array
     {
         $query = trim($query) === '' ? 'CENT/IN' : $query;
 
@@ -52,6 +52,7 @@ class RIServices
                 OdooDomain::ilike('name', $query),
                 OdooDomain::ilike('origin', $query),
             ),
+            OdooDomain::ilike('note_to_wh', $note_search),
         );
 
         if (trim($product_search) !== '') {

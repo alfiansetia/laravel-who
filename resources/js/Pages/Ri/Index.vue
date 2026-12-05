@@ -38,7 +38,7 @@ const gudangOptions = [
 const query = useTableQuery((p) => api.get('/ri', { params: p }), {
     search: props.filters.search ?? '',
     page: Number(props.filters.page ?? 1),
-    filters: { gudang: props.filters.gudang ?? '1', product_search: props.filters.product_search ?? '' },
+    filters: { gudang: props.filters.gudang ?? '1', note_search: props.filters.note_search ?? '', product_search: props.filters.product_search ?? '' },
 });
 const detailOpen = ref(false);
 const detail = ref(null);
@@ -62,9 +62,15 @@ const detailTabs = computed(() => [
 ]);
 
 const searchBox = ref(props.filters.search ?? '');
+const noteBox = ref(props.filters.note_search ?? '');
 const productBox = ref(props.filters.product_search ?? '');
 
-const activeCount = computed(() => (query.filters.value.gudang ? 1 : 0) + (query.filters.value.product_search ? 1 : 0));
+const activeCount = computed(() => (query.filters.value.gudang ? 1 : 0) + (query.filters.value.note_search ? 1 : 0) + (query.filters.value.product_search ? 1 : 0));
+
+function onNoteInput(e) {
+    noteBox.value = e.target.value;
+    query.setFilters({ note_search: e.target.value }, 1000);
+}
 
 function onProductInput(e) {
     productBox.value = e.target.value;
@@ -73,9 +79,10 @@ function onProductInput(e) {
 
 function resetFilter() {
     searchBox.value = '';
+    noteBox.value = '';
     productBox.value = '';
     query.setSearch('', 0);
-    query.setFilters({ gudang: '1', product_search: '' });
+    query.setFilters({ gudang: '1', note_search: '', product_search: '' });
 }
 
 const columns = [
@@ -363,6 +370,9 @@ query.fetch();
             <template #filters>
                 <FormField label="Gudang">
                     <SearchableSelect :model-value="query.filters.value.gudang" :options="gudangOptions" placeholder="Pilih gudang..." @update:model-value="query.setFilters({ gudang: $event })" />
+                </FormField>
+                <FormField label="Note">
+                    <Input :model-value="noteBox" placeholder="Cari Note..." @input="onNoteInput" />
                 </FormField>
                 <FormField label="Kode Produk">
                     <Input :model-value="productBox" placeholder="Cari kode produk..." @input="onProductInput" />

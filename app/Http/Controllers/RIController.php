@@ -18,10 +18,11 @@ class RIController extends Controller
             $page = max((int) $request->input('page', 1), 1);
             $offset = ($page - 1) * $perPage;
             $search = (string) ($request->input('search') ?? '');
+            $note_search = (string) ($request->input('note_search') ?? '');
             $product_search = (string) ($request->input('product_search') ?? '');
             $gudang = max((int) $request->input('gudang', 1), 1);
 
-            $response = $ri->withGudang($gudang)->getAll($search, $perPage, $offset, $product_search);
+            $response = $ri->withGudang($gudang)->getAll($search, $perPage, $offset, $note_search, $product_search);
             $total = Arr::get($response, 'length', 0);
             $data = Arr::get($response, 'records', []);
 
@@ -36,7 +37,7 @@ class RIController extends Controller
 
         return Inertia::render('Ri/Index', [
             'title' => 'RI',
-            'filters' => $request->only(['search', 'page', 'product_search', 'gudang']),
+            'filters' => $request->only(['search', 'page', 'note_search', 'product_search', 'gudang']),
         ]);
     }
 
