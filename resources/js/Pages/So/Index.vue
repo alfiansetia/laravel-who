@@ -385,6 +385,7 @@ query.fetch();
             </template>
             <div class="mb-2 flex flex-wrap items-center gap-2">
                 <DatePicker v-model="cekDate" placeholder="Pilih tanggal..." class="max-w-xs" @change="onCekDateInput" />
+                <Button variant="outline" size="sm" @click="fetchCek()"><RefreshCw /> Segarkan</Button>
                 <Input :model-value="cekSearchBox" type="search" placeholder="Cari no DO / SO / customer..." class="max-w-xs" @input="onCekSearchInput" />
                 <Button variant="outline" size="sm" @click="copyRows(cekExportRows, ['no_do', 'no_so', 'customer', 'tgl_confirmation', 'status', 'note_wh'], 'cek SO')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" @click="downloadCsv(`cek-so-${cekDate}`, cekExportRows, ['no_do', 'no_so', 'customer', 'tgl_confirmation', 'status', 'note_wh'])"><Download /> CSV</Button>
