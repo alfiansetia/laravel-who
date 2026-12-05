@@ -16,11 +16,24 @@ class CekImportService
     public const END_ROW = 38;
 
     /**
+     * Label sel RI: "RI : NAMA" bila tunggal, "RI (n) : NAMA" bila 1 PO punya >1 RI.
+     */
+    public static function riLabel(string $riName, ?int $position = null, ?int $total = null): string
+    {
+        $riName = trim($riName);
+        if ($position !== null && $total !== null && $total > 1 && $position >= 1 && $position <= $total) {
+            return "RI ({$position}) : {$riName}";
+        }
+
+        return 'RI : '.$riName;
+    }
+
+    /**
      * Bangun file cek import dari template master.
      *
      * @param  array<int, array{code: string, name: string, qty: float|int}>  $items
      */
-    public static function build(string $poName, string $riName, string $vendorName, string $vendorAddress, array $items): string
+    public static function build(string $poName, string $riName, string $vendorName, string $vendorAddress, array $items, ?int $riPosition = null, ?int $riTotal = null): string
     {
         $templatePath = public_path('master/import/cek_import.xlsx');
         $spreadsheet = IOFactory::load($templatePath);
@@ -28,12 +41,10 @@ class CekImportService
         $importSheet = $spreadsheet->getSheet(0);
         $kartonSheet = self::kartonSheet($spreadsheet) ?? $spreadsheet->getSheet(1);
 
-        foreach ([$importSheet, $kartonSheet] as $sheet) {
-            $sheet->setCellValue('A5', 'PO : '.trim($poName));
-            $sheet->setCellValue('E5', 'RI : '.trim($riName));
-            $sheet->setCellValue('C9', ': '.self::dash($vendorName));
-            $sheet->setCellValue('C10', ': '.self::dash($vendorAddress));
-        }
+        $importSheet->setCellValue('A5', 'PO : '.trim($poName));
+        $importSheet->setCellValue('E5', self::riLabel($riName, $riPosition, $riTotal));
+        $importSheet->setCellValue('C9', ': '.self::dash($vendorName));
+        $importSheet->setCellValue('C10', ': '.self::dash($vendorAddress));
 
         $count = count($items);
         $capacity = self::END_ROW - self::START_ROW + 1;
@@ -109,6 +120,8 @@ class CekImportService
         array $items,
         array $lotGroups,
         array $snGroups,
+        ?int $riPosition = null,
+        ?int $riTotal = null,
     ): string {
         $templatePath = public_path('master/import/cek_import.xlsx');
         $spreadsheet = IOFactory::load($templatePath);
@@ -116,12 +129,10 @@ class CekImportService
         $importSheet = $spreadsheet->getSheet(0);
         $kartonSheet = self::kartonSheet($spreadsheet) ?? $spreadsheet->getSheet(1);
 
-        foreach ([$importSheet, $kartonSheet] as $sheet) {
-            $sheet->setCellValue('A5', 'PO : '.trim($poName));
-            $sheet->setCellValue('E5', 'RI : '.trim($riName));
-            $sheet->setCellValue('C9', ': '.self::dash($vendorName));
-            $sheet->setCellValue('C10', ': '.self::dash($vendorAddress));
-        }
+        $importSheet->setCellValue('A5', 'PO : '.trim($poName));
+        $importSheet->setCellValue('E5', self::riLabel($riName, $riPosition, $riTotal));
+        $importSheet->setCellValue('C9', ': '.self::dash($vendorName));
+        $importSheet->setCellValue('C10', ': '.self::dash($vendorAddress));
 
         self::linkKartonToImport($kartonSheet);
 
@@ -378,11 +389,13 @@ class CekImportService
     }
 
     /**
-     * Header karton (nomor, tanggal, vendor, alamat, koli, tgl cek)
+     * Header karton (PO, RI, nomor, tanggal, vendor, alamat, koli, tgl cek)
      * mengikuti sheet cek import — cukup input sekali di sana.
      */
     private static function linkKartonToImport(Worksheet $kartonSheet): void
     {
+        $kartonSheet->setCellValue('A5', "='cek import'!A5");
+        $kartonSheet->setCellValue('E5', "='cek import'!E5");
         $kartonSheet->setCellValue('C7', "='cek import'!C7");
         $kartonSheet->setCellValue('C8', "='cek import'!C8");
         $kartonSheet->setCellValue('C9', "='cek import'!C9");

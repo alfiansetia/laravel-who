@@ -147,4 +147,103 @@ class RIServices
     {
         return $this->getMoves($line);
     }
+
+    /**
+     * Daftar RI lain dalam satu PO (origin), cancel dikecualikan.
+     *
+     * @return array{records: array, length: int}
+     */
+    public function findByOrigin(string $origin, int $limit = 200): array
+    {
+        $origin = trim($origin);
+        if ($origin === '') {
+            return ['records' => [], 'length' => 0];
+        }
+
+        return $this->odoo->searchRead('stock.picking', [
+            ['origin', '=', $origin],
+            ['state', '!=', 'cancel'],
+        ], ['id', 'name', 'origin', 'state'], $limit, 0, 'name asc', [
+            'active_id' => $this->gudangId,
+            'active_ids' => [$this->gudangId],
+            'search_default_picking_type_id' => [$this->gudangId],
+            'default_picking_type_id' => $this->gudangId,
+            'contact_display' => 'partner_address',
+            'search_default_available' => 1,
+            'search_disable_custom_filters' => true,
+        ]);
+    }
+
+    /**
+     * Urutan RI saat ini di antara RI non-cancel satu PO.
+     * Diurut nama ascending (CENT/IN/02587 → 1, 02588 → 2, ...).
+     *
+     * @return array{position: int, total: int}|null null bila tunggal/tak ketemu.
+     */
+    public function sequenceByOrigin(string $origin, int $currentId = 0, string $currentName = ''): ?array
+    {
+        $origin = trim($origin);
+        $currentName = trim($currentName);
+        if ($origin === '' || ($currentId <= 0 && $currentName === '')) {
+            return null;
+        }
+
+        $result = $this->findByOrigin($origin);
+        $records = $result['records'] ?? [];
+        if (! is_array($records) || $records === []) {
+            return null;
+        }
+
+        // Sabuk pengaman: domain sudah != cancel, saring lagi di PHP.
+        $records = array_values(array_filter($records, function ($r) {
+            if (! is_array($r)) {
+                return false;
+            }
+
+            return strtolower(trim((string) ($r['state'] ?? ''))) !== 'cancel';
+        }));
+
+        if (count($records) <= 1) {
+            return null;
+        }
+
+        usort($records, function ($a, $b) {
+            $cmp = strnatcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+
+            return (int) ($a['id'] ?? 0) <=> (int) ($b['id'] ?? 0);
+        });
+
+        $position = null;
+        foreach (array_values($records) as $i => $r) {
+            if ($currentId > 0 && (int) ($r['id'] ?? 0) === $currentId) {
+                $position = $i + 1;
+
+                break;
+            }
+            if ($currentName !== '' && trim((string) ($r['name'] ?? '')) === $currentName) {
+                // Fallback bila id tak cocok (mis. beda gudang) — catat, lanjut cari id dulu.
+                $position ??= $i + 1;
+            }
+        }
+
+        // Bila id cocok di putaran lain, utamakan id: cari ulang pasti.
+        if ($currentId > 0) {
+            foreach (array_values($records) as $i => $r) {
+                if ((int) ($r['id'] ?? 0) === $currentId) {
+                    $position = $i + 1;
+
+                    break;
+                }
+            }
+        }
+
+        if ($position === null) {
+            return null;
+        }
+
+        return ['position' => $position, 'total' => count($records)];
+    }
 }

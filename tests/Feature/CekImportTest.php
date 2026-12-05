@@ -42,8 +42,9 @@ class CekImportTest extends TestCase
                 }
             }
             $this->assertNotNull($karton);
-            $this->assertSame('PO : PO01617', $karton->getCell('A5')->getValue());
-            $this->assertSame('RI : CENT/IN/02573', $karton->getCell('E5')->getValue());
+            // Header karton = formula ke sheet cek import (PO/RI/nomor/tgl/vendor/alamat/koli/tgl cek).
+            $this->assertSame("='cek import'!A5", $karton->getCell('A5')->getValue());
+            $this->assertSame("='cek import'!E5", $karton->getCell('E5')->getValue());
             // Header karton mengikuti sheet cek import (input sekali saja).
             $this->assertSame("='cek import'!C7", $karton->getCell('C7')->getValue());
             $this->assertSame("='cek import'!C8", $karton->getCell('C8')->getValue());
@@ -51,6 +52,8 @@ class CekImportTest extends TestCase
             $this->assertSame("='cek import'!C10", $karton->getCell('C10')->getValue());
             $this->assertSame("='cek import'!C11", $karton->getCell('C11')->getValue());
             $this->assertSame("='cek import'!F12", $karton->getCell('E11')->getValue());
+            $this->assertSame('PO : PO01617', $karton->getCell('A5')->getCalculatedValue());
+            $this->assertSame('RI : CENT/IN/02573', $karton->getCell('E5')->getCalculatedValue());
             $this->assertSame(': OTH Others', $karton->getCell('C9')->getCalculatedValue());
             // Baris item karton mengikuti sheet cek import (karton 13 ↔ import 15).
             $this->assertSame("='cek import'!A15", $karton->getCell('A13')->getValue());

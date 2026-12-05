@@ -105,7 +105,7 @@ class RIController extends Controller
             })->all();
         }
 
-        $path = CekImportService::build($poName, $riName, $vendorName, $vendorAddress, $items);
+        $path = CekImportService::build($poName, $riName, $vendorName, $vendorAddress, $items, ...$this->riSequence($riServices, $ri, $poName, $riName));
 
         return response()->download($path, CekImportService::filename($poName, $vendorName), [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -154,7 +154,7 @@ class RIController extends Controller
         ], $blocks);
         $noteWh = (string) ($ri['note_to_wh'] ?? '');
 
-        $path = CekImportService::buildFilled($poName, $riName, $vendorName, $vendorAddress, $noteWh, $items, $lotGroups, $snGroups);
+        $path = CekImportService::buildFilled($poName, $riName, $vendorName, $vendorAddress, $noteWh, $items, $lotGroups, $snGroups, ...$this->riSequence($riServices, $ri, $poName, $riName));
 
         return response()->download($path, CekImportService::filenameFilled($poName, $vendorName, $riName), [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -179,6 +179,20 @@ class RIController extends Controller
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    private function riSequence(RIServices $riServices, array $ri, string $poName, string $riName): array
+    {
+        try {
+            $seq = $riServices->sequenceByOrigin($poName, (int) ($ri['id'] ?? 0), $riName);
+        } catch (\Throwable) {
+            return [];
+        }
+        if (! $seq) {
+            return [];
+        }
+
+        return [$seq['position'], $seq['total']];
     }
 
     private function riAddress(array $ri): string
