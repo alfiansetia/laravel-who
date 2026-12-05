@@ -268,7 +268,9 @@ class KarganController extends Controller
         }
 
         $kargans = Kargan::with('product:id,code,name')->whereIn('id', $ids)->get()->keyBy('id');
-        $ordered = collect($ids)->map(fn ($id) => $kargans->get($id))->filter();
+        $ordered = collect($ids)->map(fn ($id) => $kargans->get($id))->filter()->values();
+        // Urut nomor naik (059,060,061...) agar file gabungan tidak kebalik.
+        $ordered = $ordered->sort(fn ($a, $b) => strnatcasecmp((string) $a->number, (string) $b->number))->values();
         if ($ordered->isEmpty()) {
             return redirect()->back()->with('error', 'Data tidak ditemukan.');
         }
@@ -312,6 +314,8 @@ class KarganController extends Controller
 
         $kargans = Kargan::with('product:id,code,name')->whereIn('id', $ids)->get()->keyBy('id');
         $ordered = collect($ids)->map(fn ($id) => $kargans->get($id))->filter()->values();
+        // Urut nomor naik (059,060,061...) agar halaman gabungan tidak kebalik.
+        $ordered = $ordered->sort(fn ($a, $b) => strnatcasecmp((string) $a->number, (string) $b->number))->values();
         if ($ordered->isEmpty()) {
             return redirect()->back()->with('error', 'Data tidak ditemukan.');
         }
