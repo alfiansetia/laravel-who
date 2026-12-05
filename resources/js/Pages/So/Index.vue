@@ -6,6 +6,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
 import AppModal from '@/components/AppModal.vue';
 import CopyButton from '@/components/CopyButton.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import TableToolbar from '@/components/TableToolbar.vue';
 import FormField from '@/components/FormField.vue';
 import LabelPrint from '@/components/LabelPrint.vue';
@@ -143,15 +144,24 @@ function customerOf(row) {
 
 let detailSeq = 0;
 
-function todayLocal() {
+function pad2(n) {
+    return String(n).padStart(2, '0');
+}
+
+// Tanggal lokal browser (zona user = WIB) format Y-m-d — sama kayak SoPicking.
+function todayYmd(daysAgo = 0) {
     const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    d.setDate(d.getDate() - daysAgo);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function validYmd(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? '').trim()) ? String(value).trim() : '';
 }
 
 // ---- Modal Cek SO: DO Center per tanggal confirmation (default hari ini) ----
 const cekOpen = ref(false);
-const cekDate = ref(todayLocal());
+const cekDate = ref(todayYmd(0));
 const cekSearchBox = ref('');
 const cekTotal = ref(0);
 const cekTable = useClientTable(null, {
@@ -176,7 +186,7 @@ const cekExportRows = computed(() => cekTable.filtered.value.map((row) => ({
 })));
 
 async function openCek() {
-    cekDate.value = todayLocal();
+    cekDate.value = todayYmd(0);
     cekSearchBox.value = '';
     cekTable.setSearch('', 0);
     cekTable.setRows([]);
@@ -364,9 +374,7 @@ query.fetch();
                 <CopyButton :text="cekDate" label="Tanggal" />
             </template>
             <div class="mb-2 flex flex-wrap items-center gap-2">
-                <FormField label="Tanggal Confirmation">
-                    <Input v-model="cekDate" type="date" class="max-w-xs" @change="onCekDateInput" />
-                </FormField>
+                <DatePicker v-model="cekDate" placeholder="Pilih tanggal..." class="max-w-xs" @change="onCekDateInput" />
                 <Input :model-value="cekSearchBox" type="search" placeholder="Cari no DO / SO / customer..." class="max-w-xs" @input="onCekSearchInput" />
                 <Button variant="outline" size="sm" @click="copyRows(cekExportRows, ['no_do', 'no_so', 'customer', 'tgl_confirmation', 'status', 'note_wh'], 'cek SO')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" @click="downloadCsv(`cek-so-${cekDate}`, cekExportRows, ['no_do', 'no_so', 'customer', 'tgl_confirmation', 'status', 'note_wh'])"><Download /> CSV</Button>
