@@ -16,6 +16,7 @@ import api from '@/lib/axios';
 import web from '@/lib/web';
 import { formatNumber } from '@/lib/format';
 import { cleanLotName, formatEdOdoo, getCode } from '@/lib/odoo';
+import { countKoliUrutan, expandKoliUrutan } from '@/lib/koli';
 
 const props = defineProps({
     alamatId: { type: [Number, String], required: true },
@@ -61,6 +62,13 @@ async function loadKolis() {
 
 const leftKolis = computed(() => kolis.value.filter((_, i) => i % 2 === 0));
 const rightKolis = computed(() => kolis.value.filter((_, i) => i % 2 === 1));
+
+// 1 baris koli bisa mewakili N karton fisik ("1-7" = 7 koli, "1,3,5" = 3 koli).
+// Header menghitung total fisik hasil expand, bukan sekadar jumlah baris.
+const koliFisikTotal = computed(() => kolis.value.reduce((sum, k) => sum + countKoliUrutan(k.urutan), 0));
+const koliFisikUnik = computed(() => new Set(kolis.value.flatMap((k) => expandKoliUrutan(k.urutan))).size);
+const koliOverlap = computed(() => koliFisikUnik.value < koliFisikTotal.value);
+const koliNilaiTotal = computed(() => kolis.value.reduce((sum, k) => sum + (parseInt(k.nilai ?? 0, 10) || 0), 0));
 
 function idr(nilai) {
     const n = parseInt(nilai ?? 0, 10);
@@ -493,8 +501,10 @@ defineExpose({ openAddKoli });
 
 <template>
     <div class="space-y-3">
-        <div class="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide">
-            Daftar Koli &amp; Packing List ({{ kolis.length }})
+        <div class="mb-3 flex flex-wrap items-center gap-2 text-sm font-bold uppercase tracking-wide">
+            <span>Daftar Koli &amp; Packing List ({{ koliFisikTotal }} koli)</span>
+            <span v-if="idr(koliNilaiTotal)" class="rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold normal-case text-white">Total {{ idr(koliNilaiTotal) }}</span>
+            <span v-if="koliOverlap" class="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-semibold normal-case text-amber-800">Nomor dobel — cek urutan.</span>
         </div>
         <div v-if="loading" class="space-y-2">
             <div v-for="n in 3" :key="n" class="h-16 animate-pulse rounded-lg bg-slate-100" />
@@ -509,12 +519,13 @@ defineExpose({ openAddKoli });
                                 <span class="border-r bg-white px-2 py-1.5 font-bold">Koli</span>
                                 <input
                                     :value="drafts[koli.id]?.urutan ?? ''"
-                                    class="w-[70px] px-2 py-1.5 text-sm font-bold outline-none"
-                                    placeholder="1-1"
+                                    class="w-[110px] px-2 py-1.5 text-sm font-bold outline-none"
+                                    placeholder="1-7 / 1,3,5"
                                     @input="drafts[koli.id].urutan = $event.target.value"
                                     @change="saveInline(koli)"
                                 />
                             </span>
+                            <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{{ countKoliUrutan(koli.urutan) }} koli</span>
                             <span v-if="idr(koli.nilai)" class="rounded bg-blue-600 px-2 py-1 text-xs font-semibold text-white">{{ idr(koli.nilai) }}</span>
                         </div>
                         <div class="flex items-center gap-0.5">
@@ -578,8 +589,8 @@ defineExpose({ openAddKoli });
 
         <AppModal v-model:open="koliModalOpen" title="Tambah Koli" size="md">
             <div class="space-y-3">
-                <FormField label="Nomor Koli (Urutan)" required hint="Format: Angka (1), Range (1-7), atau Koma (1,3,5)">
-                    <Input v-model="koliForm.urutan" placeholder="Contoh: 1 atau 1-7" />
+                <FormField label="Nomor Koli (Urutan)" required hint="Format: angka (1), range (1-7), koma (1,3,5), atau campuran (1-3, 5)">
+                    <Input v-model="koliForm.urutan" placeholder="Contoh: 1 atau 1-7 atau 1,3,5" />
                 </FormField>
                 <FormField label="Nilai (Rp)">
                     <CurrencyInput v-model="koliForm.nilai" placeholder="0" />

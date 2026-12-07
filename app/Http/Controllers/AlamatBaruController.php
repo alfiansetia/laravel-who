@@ -289,23 +289,27 @@ class AlamatBaruController extends Controller
                 'required',
                 'string',
                 function ($attribute, $value, $fail) {
-                    // Cek format range (1-7)
-                    if (strpos($value, '-') !== false) {
-                        if (! preg_match('/^(\d+)-(\d+)$/', $value, $matches)) {
+                    // Format: angka (1), range (1-7), koma (1,3,5), atau campuran
+                    // (1-3, 5). Pemisah koma / spasi / titik-koma didukung.
+                    $tokens = preg_split('/[,\s;]+/', trim((string) preg_replace('/\s*-\s*/', '-', (string) $value))) ?: [];
+                    $tokens = array_values(array_filter(array_map('trim', $tokens), fn ($t) => $t !== ''));
+                    if ($tokens === []) {
+                        $fail('Format urutan salah. Gunakan format angka (1), range (1-7), atau koma (1,3,5).');
+
+                        return;
+                    }
+                    foreach ($tokens as $token) {
+                        if (preg_match('/^(\d+)\s*-\s*(\d+)$/', $token, $m)) {
+                            if ((int) $m[1] <= 0 || (int) $m[1] >= (int) $m[2]) {
+                                $fail('Untuk range, angka pertama harus lebih kecil dari angka kedua.');
+
+                                return;
+                            }
+                        } elseif (! preg_match('/^\d+$/', $token) || (int) $token <= 0) {
                             $fail('Format urutan salah. Gunakan format angka (1), range (1-7), atau koma (1,3,5).');
 
                             return;
                         }
-                        if ((int) $matches[1] >= (int) $matches[2]) {
-                            $fail('Untuk range, angka pertama harus lebih kecil dari angka kedua.');
-                        }
-
-                        return;
-                    }
-
-                    // Cek format angka atau koma (1 atau 1,3,5)
-                    if (! preg_match('/^\d+(\s*,\s*\d+)*$/', $value)) {
-                        $fail('Format urutan salah. Gunakan format angka (1), range (1-7), atau koma (1,3,5).');
                     }
                 },
             ],
@@ -345,23 +349,27 @@ class AlamatBaruController extends Controller
                 'required',
                 'string',
                 function ($attribute, $value, $fail) {
-                    // Cek format range (1-7)
-                    if (strpos($value, '-') !== false) {
-                        if (! preg_match('/^(\d+)-(\d+)$/', $value, $matches)) {
+                    // Format: angka (1), range (1-7), koma (1,3,5), atau campuran
+                    // (1-3, 5). Pemisah koma / spasi / titik-koma didukung.
+                    $tokens = preg_split('/[,\s;]+/', trim((string) preg_replace('/\s*-\s*/', '-', (string) $value))) ?: [];
+                    $tokens = array_values(array_filter(array_map('trim', $tokens), fn ($t) => $t !== ''));
+                    if ($tokens === []) {
+                        $fail('Format urutan salah. Gunakan format angka (1), range (1-7), atau koma (1,3,5).');
+
+                        return;
+                    }
+                    foreach ($tokens as $token) {
+                        if (preg_match('/^(\d+)\s*-\s*(\d+)$/', $token, $m)) {
+                            if ((int) $m[1] <= 0 || (int) $m[1] >= (int) $m[2]) {
+                                $fail('Untuk range, angka pertama harus lebih kecil dari angka kedua.');
+
+                                return;
+                            }
+                        } elseif (! preg_match('/^\d+$/', $token) || (int) $token <= 0) {
                             $fail('Format urutan salah. Gunakan format angka (1), range (1-7), atau koma (1,3,5).');
 
                             return;
                         }
-                        if ((int) $matches[1] >= (int) $matches[2]) {
-                            $fail('Untuk range, angka pertama harus lebih kecil dari angka kedua.');
-                        }
-
-                        return;
-                    }
-
-                    // Cek format angka atau koma (1 atau 1,3,5)
-                    if (! preg_match('/^\d+(\s*,\s*\d+)*$/', $value)) {
-                        $fail('Format urutan salah. Gunakan format angka (1), range (1-7), atau koma (1,3,5).');
                     }
                 },
             ],

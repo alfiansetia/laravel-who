@@ -114,18 +114,39 @@ function formatBytes($bytes)
 function parseNumberList($str)
 {
     $result = [];
-    $parts = explode(',', $str); // pisah berdasarkan koma
+    // Normalisasi "2 - 4" → "2-4" dulu agar spasi di sekitar strip
+    // tidak dianggap pemisah. Lalu pecah per koma / spasi / titik-koma.
+    // Dukung campuran "1-3, 5" / "1-3 5".
+    $normalized = preg_replace('/\s*-\s*/', '-', (string) $str);
+    $parts = preg_split('/[,\s;]+/', $normalized) ?: [];
 
     foreach ($parts as $p) {
+        $p = trim((string) $p);
+        if ($p === '') {
+            continue;
+        }
         if (strpos($p, '-') !== false) {
-            // Jika range, contoh: "3-5"
-            [$start, $end] = explode('-', $p);
-            for ($i = (int) $start; $i <= (int) $end; $i++) {
+            // Jika range, contoh: "3-5" (spasi di sekitar strip ditoleransi)
+            if (! preg_match('/^(\d+)\s*-\s*(\d+)$/', $p, $m)) {
+                continue;
+            }
+            $start = (int) $m[1];
+            $end = (int) $m[2];
+            if ($start <= 0 || $end < $start) {
+                continue;
+            }
+            // Guard agar range liar tidak meledak.
+            if ($end - $start > 5000) {
+                continue;
+            }
+            for ($i = $start; $i <= $end; $i++) {
                 $result[] = $i;
             }
-        } else {
+        } elseif (ctype_digit($p)) {
             // Jika angka tunggal
-            $result[] = (int) $p;
+            if ((int) $p > 0) {
+                $result[] = (int) $p;
+            }
         }
     }
 
