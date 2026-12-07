@@ -55,11 +55,12 @@ class CekImportTest extends TestCase
             $this->assertSame('PO : PO01617', $karton->getCell('A5')->getCalculatedValue());
             $this->assertSame('RI : CENT/IN/02573', $karton->getCell('E5')->getCalculatedValue());
             $this->assertSame(': OTH Others', $karton->getCell('C9')->getCalculatedValue());
-            // Baris item karton mengikuti sheet cek import (karton 13 ↔ import 15).
-            $this->assertSame("='cek import'!A15", $karton->getCell('A13')->getValue());
-            $this->assertSame(1, $karton->getCell('A13')->getCalculatedValue());
-            $this->assertSame("='cek import'!B15", $karton->getCell('B13')->getValue());
-            $this->assertSame('KODE1', $karton->getCell('B13')->getCalculatedValue());
+            // Cek import biasa: baris item karton dikosongkan (karton 13 ↔ import 15).
+            $this->assertNull($karton->getCell('A13')->getValue());
+            $this->assertNull($karton->getCell('B13')->getValue());
+            $this->assertNull($karton->getCell('C13')->getValue());
+            $this->assertNull($karton->getCell('D13')->getValue());
+            $this->assertNull($karton->getCell('E13')->getValue());
 
             $wb->disconnectWorksheets();
         } finally {

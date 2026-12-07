@@ -30,6 +30,8 @@ class CekImportService
 
     /**
      * Bangun file cek import dari template master.
+     * Sheet cek by karton dikosongkan (hanya header link ke cek import);
+     * item karton hanya diisi di buildFilled (aksi cek import terisi).
      *
      * @param  array<int, array{code: string, name: string, qty: float|int}>  $items
      */
@@ -67,25 +69,15 @@ class CekImportService
 
         self::linkKartonToImport($kartonSheet);
 
-        // Baris item karton mengikuti sheet cek import (cukup ketik sekali di sana).
+        // Cek import biasa: sheet cek by karton dikosongkan untuk diisi manual.
+        // Hanya header yang link ke sheet cek import; baris item A-E dibiarkan kosong.
+        // Yang terisi hanya di aksi cek import terisi (buildFilled).
         $kartonStart = 13;
         $kartonEnd = 38;
-        $kartonCapacity = $kartonEnd - $kartonStart + 1;
-        if ($count > $kartonCapacity) {
-            $baseStyle = $kartonSheet->getStyle("A{$kartonStart}:E{$kartonStart}");
-            $kartonSheet->insertNewRowBefore($kartonEnd + 1, $count - $kartonCapacity);
-            $kartonSheet->duplicateStyle($baseStyle, "A{$kartonStart}:E".($kartonEnd + $count - $kartonCapacity));
-        }
-        foreach (array_values($items) as $i => $item) {
-            $importRow = self::START_ROW + $i;
-            $row = $kartonStart + $i;
-            $kartonSheet->setCellValue("A{$row}", "='cek import'!A{$importRow}");
-            $kartonSheet->setCellValue("B{$row}", "='cek import'!B{$importRow}");
-            $kartonSheet->setCellValue("C{$row}", "='cek import'!C{$importRow}");
-            // QTY karton = qty PO (file kosong) sebagai value, bukan formula.
-            $kartonSheet->setCellValue("D{$row}", $item['qty'] ?? null);
-            // Keterangan dikosongkan untuk diisi manual.
-            $kartonSheet->setCellValue("E{$row}", null);
+        foreach (range($kartonStart, $kartonEnd) as $row) {
+            foreach (['A', 'B', 'C', 'D', 'E'] as $col) {
+                $kartonSheet->setCellValue("{$col}{$row}", null);
+            }
         }
 
         $filename = self::filename($poName, $vendorName);
