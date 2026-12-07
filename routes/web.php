@@ -274,6 +274,8 @@ Route::get('basts/{bast}/download', [BastController::class, 'download'])
     ->name('basts.download');
 Route::get('basts/{bast}/download-zip', [BastController::class, 'downloadZip'])
     ->name('basts.download_zip');
+Route::get('basts/{bast}/download-combined', [BastController::class, 'downloadCombined'])
+    ->name('basts.download_combined');
 Route::resource('basts', BastController::class)
     ->names('basts')
     ->only(['index', 'create', 'edit', 'store', 'show', 'update', 'destroy']);

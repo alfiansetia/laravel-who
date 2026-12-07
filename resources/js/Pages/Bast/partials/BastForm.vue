@@ -309,6 +309,9 @@ function downloadFile(type = 'tanda_terima') {
 function downloadZip() {
     window.open(`/basts/${props.bast.id}/download-zip`, '_blank');
 }
+function downloadCombined() {
+    window.open(`/basts/${props.bast.id}/download-combined`, '_blank');
+}
 function printBast(type = 'tanda_terima') {
     window.open(`/basts/${props.bast.id}/print?type=${type}`, '_blank');
 }
@@ -385,6 +388,7 @@ if (isEdit.value) {
                             <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent" @click="docMenuOpen = false; downloadFile('tanda_terima')"><Download class="size-4 text-slate-500" /> Docx Terima</button>
                             <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent" @click="docMenuOpen = false; downloadFile('training')"><Download class="size-4 text-slate-500" /> Docx Training</button>
                             <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent" @click="docMenuOpen = false; downloadFile('bast')"><Download class="size-4 text-slate-500" /> Docx BAST</button>
+                            <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent" @click="docMenuOpen = false; downloadCombined()"><Download class="size-4 text-slate-500" /> Docx Gabungan (3 dokumen)</button>
                         </span>
                     </span>
                     <Button variant="outline" size="sm" @click="downloadZip"><Download /> ZIP</Button>

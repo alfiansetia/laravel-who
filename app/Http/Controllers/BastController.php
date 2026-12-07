@@ -287,6 +287,33 @@ class BastController extends Controller
         return redirect()->back()->with('error', 'Gagal membuat file ZIP');
     }
 
+    public function downloadCombined(Request $request, Bast $bast)
+    {
+        $bast->load('details.product');
+
+        $files = [
+            $this->tanda_terima($bast),
+            $this->training($bast),
+            $this->bast($bast),
+        ];
+
+        // Format nama file: "no. do (name)", contoh "178. CENT_OUT_18880 (RSUD)".
+        $prefix = $bast->no ? $bast->no.'. ' : '';
+        $filename = "{$prefix}Gabungan_{$bast->do}_{$bast->name}";
+        $safeFilename = preg_replace('/[\/\\\\\:\*\?"<>\|]/', '_', $filename);
+        $mergedPath = storage_path('app/'.$safeFilename.'.docx');
+        $this->mergeDocxBodies($files, $mergedPath);
+
+        // Hapus file docx sementara setelah digabung
+        foreach ($files as $file) {
+            if (File::exists($file)) {
+                File::delete($file);
+            }
+        }
+
+        return response()->download($mergedPath)->deleteFileAfterSend();
+    }
+
     public function print(Request $request, Bast $bast)
     {
         $type = $request->input('type', 'tanda_terima');
@@ -449,6 +476,73 @@ class BastController extends Controller
         }
 
         return redirect()->back()->with('success', 'Kargan created!');
+    }
+
+    /**
+     * Gabung N docx jadi 1 file: body digabung dengan page break
+     * antar dokumen. Pola sama seperti KarganController — header/footer
+     * dan styles mengikuti dokumen pertama (Tanda Terima).
+     */
+    private function mergeDocxBodies(array $files, string $output): void
+    {
+        $wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        copy($files[0], $output);
+
+        foreach (array_slice($files, 1) as $file) {
+            $this->appendDocxBody($output, $file, $wordNs);
+        }
+    }
+
+    private function appendDocxBody(string $basePath, string $appendPath, string $wordNs): void
+    {
+        $zipBase = new ZipArchive;
+        $zipBase->open($basePath);
+        $base = new \DOMDocument;
+        $base->loadXML($zipBase->getFromName('word/document.xml'));
+        $xp = new \DOMXPath($base);
+        $xp->registerNamespace('w', $wordNs);
+        $baseBody = $xp->query('/w:document/w:body')->item(0);
+        $baseSect = $xp->query('w:sectPr', $baseBody)->item(0);
+
+        $zipApp = new ZipArchive;
+        $zipApp->open($appendPath);
+        $app = new \DOMDocument;
+        $app->loadXML($zipApp->getFromName('word/document.xml'));
+        $zipApp->close();
+        $axp = new \DOMXPath($app);
+        $axp->registerNamespace('w', $wordNs);
+        $appBody = $axp->query('/w:document/w:body')->item(0);
+
+        // Page break sebelum isi dokumen berikutnya.
+        $br = $base->createElementNS($wordNs, 'w:p');
+        $r = $base->createElementNS($wordNs, 'w:r');
+        $brEl = $base->createElementNS($wordNs, 'w:br');
+        $brEl->setAttributeNS($wordNs, 'type', 'page');
+        $r->appendChild($brEl);
+        $br->appendChild($r);
+        if ($baseSect) {
+            $baseBody->insertBefore($br, $baseSect);
+        } else {
+            $baseBody->appendChild($br);
+        }
+
+        foreach (iterator_to_array($appBody->childNodes) as $node) {
+            if ($node->nodeType !== XML_ELEMENT_NODE) {
+                continue;
+            }
+            if ($node->localName === 'sectPr') {
+                continue;
+            }
+            $imported = $base->importNode($node, true);
+            if ($baseSect) {
+                $baseBody->insertBefore($imported, $baseSect);
+            } else {
+                $baseBody->appendChild($imported);
+            }
+        }
+
+        $zipBase->addFromString('word/document.xml', $base->saveXML());
+        $zipBase->close();
     }
 
     private function tanda_terima(Bast $bast)
