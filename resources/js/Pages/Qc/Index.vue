@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { ArrowLeft, Ban, Check, ChevronDown, ChevronUp, CircleCheck, Copy, Download, Eraser, Eye, LoaderCircle, Minus, Package, PackagePlus, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import AppModal from '@/components/AppModal.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import Button from '@/components/ui/Button.vue';
@@ -384,7 +385,7 @@ onMounted(() => {
                     </div>
                     <div class="grid grid-cols-[90px_1fr] items-center gap-2">
                         <label class="text-sm">Tgl</label>
-                        <Input v-model="form.tgl" type="date" class="h-8" />
+                        <DatePicker v-model="form.tgl" placeholder="Pilih tanggal..." @change="generatePreview" />
                     </div>
                     <div class="grid grid-cols-[90px_1fr] items-center gap-2">
                         <label class="text-sm">Nama Alat</label>
