@@ -166,7 +166,7 @@ const cekSearchBox = ref('');
 const cekTotal = ref(0);
 const cekTable = useClientTable(null, {
     perPage: 50,
-    searchKeys: ['name', 'origin', 'partner_id', 'ekspedisi_id', 'confirmation_date_so', 'state', 'note_to_wh'],
+    searchKeys: ['name', 'origin', 'partner_id', 'ekspedisi_id', 'confirmation_date_so', 'state', 'note_to_wh', 'note_to_wh_so'],
 });
 const cekColumns = [
     { key: 'name', label: 'No DO', mono: true },
@@ -175,7 +175,8 @@ const cekColumns = [
     { key: 'ekspedisi_id', label: 'Ekspedisi' },
     { key: 'confirmation_date_so', label: 'Tgl Confirmation' },
     { key: 'state', label: 'Status', align: 'center' },
-    { key: 'note_to_wh', label: 'Note WH' },
+    { key: 'note_to_wh', label: 'Note WH DO' },
+    { key: 'note_to_wh_so', label: 'Note WH SO' },
     { key: 'aksi', label: 'Action', align: 'center' },
 ];
 const cekExportRows = computed(() => cekTable.filtered.value.map((row) => ({
@@ -185,7 +186,8 @@ const cekExportRows = computed(() => cekTable.filtered.value.map((row) => ({
     ekspedisi: odooName(row.ekspedisi_id),
     tgl_confirmation: formatOdooDate(row.confirmation_date_so ?? row.x_studio_field_0rSR5),
     status: row.state ?? '',
-    note_wh: row.note_to_wh ?? '',
+    note_wh_do: row.note_to_wh ?? '',
+    note_wh_so: row.note_to_wh_so ?? '',
 })));
 
 async function openCek() {
@@ -389,8 +391,8 @@ query.fetch();
                 <DatePicker v-model="cekDate" placeholder="Pilih tanggal..." class="max-w-xs" @change="onCekDateInput" />
                 <Button variant="outline" size="sm" @click="fetchCek()"><RefreshCw /> Segarkan</Button>
                 <Input :model-value="cekSearchBox" type="search" placeholder="Cari no DO / SO / customer..." class="max-w-xs" @input="onCekSearchInput" />
-                <Button variant="outline" size="sm" @click="copyRows(cekExportRows, ['no_do', 'no_so', 'customer', 'ekspedisi', 'tgl_confirmation', 'status', 'note_wh'], 'cek SO')"><Copy /> Salin</Button>
-                <Button variant="outline" size="sm" @click="downloadCsv(`cek-so-${cekDate}`, cekExportRows, ['no_do', 'no_so', 'customer', 'ekspedisi', 'tgl_confirmation', 'status', 'note_wh'])"><Download /> CSV</Button>
+                <Button variant="outline" size="sm" @click="copyRows(cekExportRows, ['no_do', 'no_so', 'customer', 'ekspedisi', 'tgl_confirmation', 'status', 'note_wh_do', 'note_wh_so'], 'cek SO')"><Copy /> Salin</Button>
+                <Button variant="outline" size="sm" @click="downloadCsv(`cek-so-${cekDate}`, cekExportRows, ['no_do', 'no_so', 'customer', 'ekspedisi', 'tgl_confirmation', 'status', 'note_wh_do', 'note_wh_so'])"><Download /> CSV</Button>
             </div>
             <DataTable
                 :columns="cekColumns"
@@ -415,6 +417,7 @@ query.fetch();
                 <template #cell-confirmation_date_so="{ row }">{{ formatOdooDate(row.confirmation_date_so ?? row.x_studio_field_0rSR5) }}</template>
                 <template #cell-state="{ row }">{{ row.state ?? '-' }}</template>
                 <template #cell-note_to_wh="{ row }">{{ truncate(row.note_to_wh, 40) }}</template>
+                <template #cell-note_to_wh_so="{ row }">{{ truncate(row.note_to_wh_so, 40) }}</template>
                 <template #cell-aksi="{ row }">
                     <div class="flex justify-center gap-1" @click.stop>
                         <Button variant="outline" size="sm" title="Print SO" @click.stop="printCekSo(row)"><Printer /></Button>

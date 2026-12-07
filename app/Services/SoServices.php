@@ -181,6 +181,44 @@ class SoServices
     }
 
     /**
+     * Batch ringan note_to_wh SO untuk enrich list DO (cek SO).
+     * Hindari detail() yang berat (order line + partner) — cukup 1x read.
+     *
+     * @param  array<int>  $ids
+     * @return array<int, string> map id => note_to_wh
+     */
+    public function getNotesMap(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map(
+            'intval',
+            array_filter($ids, 'is_numeric'),
+        )));
+        $ids = array_values(array_filter($ids, fn ($v) => $v > 0));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        try {
+            $rows = $this->odoo->read('sale.order', $ids, ['note_to_wh'], [
+                'search_default_my_quotation' => 1,
+            ]);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($rows as $row) {
+            $id = (int) Arr::get($row, 'id', 0);
+            if ($id > 0) {
+                $map[$id] = (string) (Arr::get($row, 'note_to_wh') ?? '');
+            }
+        }
+
+        return $map;
+    }
+
+    /**
      * Odoo `ilike` sudah substring-match otomatis — kupas `%` gaya SQL
      * yang kadang dikirim caller lama agar tidak jadi literal.
      *

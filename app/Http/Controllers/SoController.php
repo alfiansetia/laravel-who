@@ -71,7 +71,7 @@ class SoController extends Controller
      * Frontend kirim satu tanggal (Y-m-d); backend expand ke range UTC
      * 00:00:00–23:59:59 WIB untuk filter confirmation_date_so.
      */
-    public function cekDo(Request $request, DoServices $do)
+    public function cekDo(Request $request, DoServices $do, SoServices $so)
     {
         $perPage = min(max((int) $request->input('per_page', 200), 1), 500);
         $page = max((int) $request->input('page', 1), 1);
@@ -96,6 +96,19 @@ class SoController extends Controller
         $response = $do->withGudang(2)->getAll($search, $perPage, $offset, '', '', $fromUtc, $toUtc);
         $total = Arr::get($response, 'length', 0);
         $data = Arr::get($response, 'records', []);
+
+        // Enrich note WH milik SO (sale.order) — DO (stock.picking) dan SO
+        // punya note_to_wh masing-masing. Batch 1x read agar tidak N+1.
+        $saleIds = collect($data)
+            ->map(fn ($row) => Arr::get($row, 'sale_id.0'))
+            ->filter(fn ($v) => is_numeric($v))
+            ->map(fn ($v) => (int) $v)
+            ->unique()->values()->all();
+        $soNotes = $so->getNotesMap($saleIds);
+        foreach ($data as $i => $row) {
+            $saleId = (int) Arr::get($row, 'sale_id.0', 0);
+            $data[$i]['note_to_wh_so'] = $soNotes[$saleId] ?? '';
+        }
 
         return response()->json([
             'data' => $data,
