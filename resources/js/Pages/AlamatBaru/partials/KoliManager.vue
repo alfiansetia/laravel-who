@@ -65,10 +65,14 @@ const rightKolis = computed(() => kolis.value.filter((_, i) => i % 2 === 1));
 
 // 1 baris koli bisa mewakili N karton fisik ("1-7" = 7 koli, "1,3,5" = 3 koli).
 // Header menghitung total fisik hasil expand, bukan sekadar jumlah baris.
+// Nilai di DB adalah nilai PER koli fisik, jadi total = nilai × jumlah fisik.
+// Contoh: urutan "1-4" dengan nilai 1jt = 4jt untuk baris itu.
 const koliFisikTotal = computed(() => kolis.value.reduce((sum, k) => sum + countKoliUrutan(k.urutan), 0));
 const koliFisikUnik = computed(() => new Set(kolis.value.flatMap((k) => expandKoliUrutan(k.urutan))).size);
 const koliOverlap = computed(() => koliFisikUnik.value < koliFisikTotal.value);
-const koliNilaiTotal = computed(() => kolis.value.reduce((sum, k) => sum + (parseInt(k.nilai ?? 0, 10) || 0), 0));
+const koliNilaiPerKoli = (k) => parseInt(k?.nilai ?? 0, 10) || 0;
+const koliNilaiRowTotal = (k) => koliNilaiPerKoli(k) * (countKoliUrutan(k?.urutan) || 1);
+const koliNilaiTotal = computed(() => kolis.value.reduce((sum, k) => sum + koliNilaiRowTotal(k), 0));
 
 function idr(nilai) {
     const n = parseInt(nilai ?? 0, 10);
@@ -526,7 +530,7 @@ defineExpose({ openAddKoli });
                                 />
                             </span>
                             <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{{ countKoliUrutan(koli.urutan) }} koli</span>
-                            <span v-if="idr(koli.nilai)" class="rounded bg-blue-600 px-2 py-1 text-xs font-semibold text-white">{{ idr(koli.nilai) }}</span>
+                            <span v-if="idr(koliNilaiRowTotal(koli))" class="rounded bg-blue-600 px-2 py-1 text-xs font-semibold text-white" :title="countKoliUrutan(koli.urutan) > 1 ? `${idr(koliNilaiPerKoli(koli))} × ${countKoliUrutan(koli.urutan)} koli` : ''">{{ idr(koliNilaiRowTotal(koli)) }}<template v-if="countKoliUrutan(koli.urutan) > 1"> ×{{ countKoliUrutan(koli.urutan) }}</template></span>
                         </div>
                         <div class="flex items-center gap-0.5">
                             <Button variant="outline" size="sm" class="border-0 text-amber-600" title="Hitung Nilai" @click="hitungKoli(koli)"><Calculator /></Button>
