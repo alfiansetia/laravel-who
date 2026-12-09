@@ -72,10 +72,10 @@ class DoController extends Controller
         $records = Arr::get($response, 'records', []);
 
         $columns = ['no_do', 'tgl_konfirmasi_so', 'fdate', 'partner', 'so', 'status', 'note'];
-        $lines = [implode(';', $columns)];
+        $lines = [implode(',', $columns)];
         foreach ($records as $row) {
             $partner = Arr::get($row, 'partner_id');
-            $lines[] = implode(';', [
+            $lines[] = implode(',', [
                 $this->csvCell(Arr::get($row, 'name')),
                 $this->csvCell($this->csvDate(Arr::get($row, 'x_studio_field_0rSR5', Arr::get($row, 'confirmation_date_so')))),
                 $this->csvCell($this->csvDate(Arr::get($row, 'force_date'))),

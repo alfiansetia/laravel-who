@@ -8,6 +8,17 @@ export function rowsToTsv(rows, columns) {
     return [header, ...lines].join('\n');
 }
 
+function csvCell(value) {
+    const s = String(value ?? '').replace(/\r?\n/g, ' ');
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function rowsToCsv(rows, columns) {
+    const header = columns.map(csvCell).join(',');
+    const lines = rows.map((row) => columns.map((col) => csvCell(row[col])).join(','));
+    return [header, ...lines].join('\n');
+}
+
 export async function copyRows(rows, columns, label = 'data') {
     const toast = useToast();
     if (rows.length === 0) {
@@ -71,7 +82,7 @@ export function downloadCsv(filename, rows, columns) {
         toast.warning('Tidak ada data untuk diunduh.', undefined, { id: 'copy', duration: 2000 });
         return false;
     }
-    const csv = rowsToTsv(rows, columns).replace(/\t/g, ';');
+    const csv = rowsToCsv(rows, columns);
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
