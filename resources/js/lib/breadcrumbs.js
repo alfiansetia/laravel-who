@@ -35,6 +35,7 @@ const INDEX = {
     basts: { label: 'List BAST', href: '/basts' },
     sops: { label: 'SOP QC', href: '/sops' },
     kargans: { label: 'List Kargan', href: '/kargans' },
+    'kargan-units': { label: 'Kargan Unit', href: '/kargan-units' },
     kontaks: { label: 'Kontak', href: '/kontaks' },
     akls: { label: 'AKL', href: '/akls' },
     'izin-edars': { label: 'Data Izin Edar', href: '/izin-edars' },

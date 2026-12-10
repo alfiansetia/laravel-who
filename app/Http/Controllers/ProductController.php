@@ -222,7 +222,7 @@ class ProductController extends Controller
             ->orWhere('name', 'like', "%{$q}%")
             ->orderBy('code')
             ->limit(20)
-            ->get(['id', 'code', 'name']);
+            ->get(['id', 'code', 'name', 'odoo_id']);
 
         if ($request->wantsJson()) {
             return $this->sendResponse($data, 'Success!');

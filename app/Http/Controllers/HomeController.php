@@ -41,6 +41,7 @@ class HomeController extends Controller
                     ['route' => 'packs.index', 'icon' => 'ListChecks', 'title' => 'Packing List', 'desc' => 'Daftar packing list'],
                     ['route' => 'sops.index', 'icon' => 'ShieldCheck', 'title' => 'SOP QC', 'desc' => 'Standard prosedur QC'],
                     ['route' => 'kargans.index', 'icon' => 'Truck', 'title' => 'Kargan', 'desc' => 'Manajemen logistik kargan'],
+                    ['route' => 'kargan_units.index', 'icon' => 'FileBadge', 'title' => 'Kargan Unit', 'desc' => 'Generate kartu garansi per SN'],
                     ['route' => 'atk.index', 'icon' => 'PenTool', 'title' => 'ATK', 'desc' => 'Inventaris alat tulis kantor'],
                     ['route' => 'product_images.index', 'icon' => 'Image', 'title' => 'Images', 'desc' => 'Gallery foto produk'],
                     ['route' => 'qc_lots.index', 'icon' => 'PackageSearch', 'title' => 'QC Lot', 'desc' => 'Pengecekan lot QC'],

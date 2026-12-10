@@ -15,6 +15,7 @@ use App\Http\Controllers\ItController;
 use App\Http\Controllers\ITRController;
 use App\Http\Controllers\IzinEdarController;
 use App\Http\Controllers\KarganController;
+use App\Http\Controllers\KarganUnitController;
 use App\Http\Controllers\KontakController;
 use App\Http\Controllers\LndController;
 use App\Http\Controllers\LotController;
@@ -255,6 +256,25 @@ Route::get('kargans/{kargan}/download', [KarganController::class, 'download'])
 Route::resource('kargans', KarganController::class)
     ->only(['index', 'edit', 'create', 'store', 'show', 'update', 'destroy'])
     ->names('kargans');
+
+Route::delete('kargan-units', [KarganUnitController::class, 'destroy_batch'])
+    ->name('kargan_units.destroy_batch');
+Route::get('kargan-units/{karganUnit}/download', [KarganUnitController::class, 'download'])
+    ->name('kargan_units.download');
+Route::post('kargan-units/{karganUnit}/items', [KarganUnitController::class, 'store_items'])
+    ->name('kargan_units.items.store');
+Route::delete('kargan-units/{karganUnit}/items', [KarganUnitController::class, 'destroy_items'])
+    ->name('kargan_units.items.destroy_all');
+Route::delete('kargan-units/{karganUnit}/items/{item}', [KarganUnitController::class, 'destroy_item'])
+    ->name('kargan_units.items.destroy');
+Route::match(['put', 'patch'], 'kargan-units/{karganUnit}/items/{item}', [KarganUnitController::class, 'update_item'])
+    ->name('kargan_units.items.update');
+Route::get('kargan-units/stock-lots', [KarganUnitController::class, 'stockLots'])
+    ->name('kargan_units.stock_lots');
+Route::resource('kargan-units', KarganUnitController::class)
+    ->only(['index', 'create', 'store', 'show', 'edit', 'update', 'destroy'])
+    ->names('kargan_units')
+    ->parameter('kargan-units', 'karganUnit');
 
 Route::get('products', [ProductController::class, 'index'])
     ->name('products.index');
