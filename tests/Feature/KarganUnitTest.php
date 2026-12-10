@@ -223,6 +223,30 @@ class KarganUnitTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_index_filters_by_product_and_sn(): void
+    {
+        $productA = Product::create(['code' => 'P100', 'name' => 'Alpha']);
+        $productB = Product::create(['code' => 'P200', 'name' => 'Beta']);
+        $unitA = KarganUnit::create(['product_id' => $productA->id, 'masa' => 1]);
+        $unitA->items()->create(['sn' => 'SN-ALPHA-1']);
+        $unitB = KarganUnit::create(['product_id' => $productB->id, 'masa' => 1]);
+        $unitB->items()->create(['sn' => 'SN-BETA-1']);
+
+        $this->getJson('/kargan-units?product=Alpha')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.product.code', 'P100');
+
+        $this->getJson('/kargan-units?sn=SN-BETA-1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.product.code', 'P200');
+
+        $this->getJson('/kargan-units?product=Alpha&sn=SN-BETA-1')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
     public function test_download_with_items_filter_returns_only_selected(): void
     {
         $vendor = Vendor::create(['name' => 'Vendor C']);

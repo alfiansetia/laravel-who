@@ -1,12 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Copy, Download, Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue';
+import { Copy, Download, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
+import FormField from '@/components/FormField.vue';
 import TableToolbar from '@/components/TableToolbar.vue';
 import Button from '@/components/ui/Button.vue';
+import Input from '@/components/ui/Input.vue';
 import { useTableQuery } from '@/composables/useTableQuery';
 import { useBlock } from '@/composables/useBlock';
 import { useConfirm } from '@/composables/useConfirm';
@@ -25,10 +27,39 @@ const { withBlock } = useBlock();
 const query = useTableQuery((p) => api.get('/kargan-units', { params: p }), {
     search: props.filters.search ?? '',
     page: Number(props.filters.page ?? 1),
+    filters: {
+        product: props.filters.product ?? '',
+        sn: props.filters.sn ?? '',
+    },
 });
 
 const searchBox = ref(props.filters.search ?? '');
+const productBox = ref(props.filters.product ?? '');
+const snBox = ref(props.filters.sn ?? '');
 const selected = ref([]);
+
+const activeCount = computed(() => [productBox.value.trim(), snBox.value.trim()].filter(Boolean).length);
+
+function onProductInput(e) {
+    const raw = e.target.value ?? '';
+    productBox.value = raw;
+    query.setFilters({ product: String(raw).trim() }, 1000);
+}
+
+function onSnInput(e) {
+    const raw = e.target.value ?? '';
+    snBox.value = raw;
+    query.setFilters({ sn: String(raw).trim() }, 1000);
+}
+
+function resetFilter() {
+    searchBox.value = '';
+    productBox.value = '';
+    snBox.value = '';
+    selected.value = [];
+    query.setSearch('', 0);
+    query.setFilters({ product: '', sn: '' });
+}
 const columns = [
     { key: 'product', label: 'Product' },
     { key: 'vendor', label: 'Vendor' },
@@ -90,8 +121,16 @@ query.fetch();
             </template>
         </PageHeader>
         <div class="space-y-4">
-            <TableToolbar v-model="searchBox" placeholder="Cari product, vendor, SN..." @search="query.setSearch">
+            <TableToolbar v-model="searchBox" placeholder="Cari product, vendor, SN..." :active-count="activeCount" @search="query.setSearch" @reset="resetFilter">
                 <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+                <template #filters>
+                    <FormField label="Product">
+                        <Input :model-value="productBox" placeholder="Cari kode / nama product..." @input="onProductInput" />
+                    </FormField>
+                    <FormField label="SN">
+                        <Input :model-value="snBox" placeholder="Cari SN..." @input="onSnInput" />
+                    </FormField>
+                </template>
             </TableToolbar>
             <DataTable
                 :columns="columns"
@@ -119,7 +158,6 @@ query.fetch();
                 <template #cell-sn_count="{ row }">{{ row.items_count ?? 0 }}</template>
                 <template #actions="{ row }">
                     <div class="flex justify-end gap-1">
-                        <Button variant="outline" size="sm" title="Edit" @click="goEdit(row)"><Pencil /></Button>
                         <Button variant="outline" size="sm" title="Unduh DOCX (1 SN = 1 halaman A6)" @click="downloadRow(row)"><Download /></Button>
                     </div>
                 </template>

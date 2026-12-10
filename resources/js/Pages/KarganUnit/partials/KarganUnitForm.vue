@@ -404,7 +404,7 @@ function openSnModal() {
         <PageHeader :title="title">
             <template #actions>
                 <Button variant="outline" size="sm" @click="goBack"><ArrowLeft /> Kembali</Button>
-                <Button v-if="isEdit" variant="outline" size="sm" @click="downloadCurrent">Unduh Semua</Button>
+                <Button v-if="isEdit" variant="outline" size="sm" @click="downloadCurrent"><Download /> Unduh Semua</Button>
                 <Button size="sm" @click="save"><Save /> Simpan</Button>
             </template>
         </PageHeader>

@@ -31,6 +31,21 @@ class KarganUnitController extends Controller
 
             $query = KarganUnit::query()->with(['vendor:id,name', 'product:id,code,name'])->withCount('items');
 
+            if ($request->filled('product')) {
+                $keyword = $request->input('product');
+                $query->whereHas('product', function ($q2) use ($keyword) {
+                    $q2->where('code', 'like', "%{$keyword}%")
+                        ->orWhere('name', 'like', "%{$keyword}%");
+                });
+            }
+
+            if ($request->filled('sn')) {
+                $keyword = $request->input('sn');
+                $query->whereHas('items', function ($q2) use ($keyword) {
+                    $q2->where('sn', 'like', "%{$keyword}%");
+                });
+            }
+
             if ($request->filled('search')) {
                 $keyword = $request->search;
                 $query->where(function ($q) use ($keyword) {
@@ -63,7 +78,7 @@ class KarganUnitController extends Controller
 
         return Inertia::render('KarganUnit/Index', [
             'title' => 'Kargan Unit',
-            'filters' => $request->only(['search', 'page']),
+            'filters' => $request->only(['search', 'product', 'sn', 'page']),
         ]);
     }
 
