@@ -562,13 +562,16 @@ class CekImportService
             $sheet->removeRow(9 + $rows, $firstCapacity - $rows);
         }
         $dataEnd = 9 + count($firstLines) - 1;
+        $running = 0;
         foreach ($firstLines as $i => $line) {
             $row = 9 + $i;
             $sheet->setCellValue("A{$row}", $i + 1);
             $sheet->setCellValue("B{$row}", null);
             $sheet->getCell("C{$row}")->setValueExplicit((string) ($line['lot'] ?? ''), DataType::TYPE_STRING);
             $sheet->setCellValue("D{$row}", $line['qty'] ?? null);
-            $sheet->setCellValue("E{$row}", null);
+            // Sub Total = jumlah Qty dari atas sampai baris ini (running total per item).
+            $running += (float) ($line['qty'] ?? 0);
+            $sheet->setCellValue("E{$row}", $running);
             $sheet->setCellValue("F{$row}", null);
         }
 
@@ -611,6 +614,7 @@ class CekImportService
             $sheet->duplicateStyle($sheet->getStyle('A8:F8'), "A{$headerRow}:F{$headerRow}");
             $sheet->getRowDimension($headerRow)->setRowHeight(30);
 
+            $running = 0;
             foreach ($lines as $i => $line) {
                 $row = $firstData + $i;
                 $sheet->duplicateStyle($sheet->getStyle('A9:F9'), "A{$row}:F{$row}");
@@ -619,7 +623,9 @@ class CekImportService
                 $sheet->setCellValue("B{$row}", null);
                 $sheet->getCell("C{$row}")->setValueExplicit((string) ($line['lot'] ?? ''), DataType::TYPE_STRING);
                 $sheet->setCellValue("D{$row}", $line['qty'] ?? null);
-                $sheet->setCellValue("E{$row}", null);
+                // Sub Total = jumlah Qty dari atas blok ini sampai baris ini.
+                $running += (float) ($line['qty'] ?? 0);
+                $sheet->setCellValue("E{$row}", $running);
                 $sheet->setCellValue("F{$row}", null);
             }
 
@@ -628,6 +634,7 @@ class CekImportService
                 $row = $firstData + $r;
                 $sheet->duplicateStyle($sheet->getStyle('A9:F9'), "A{$row}:F{$row}");
                 $sheet->getRowDimension($row)->setRowHeight(18);
+                $sheet->setCellValue("E{$row}", null);
             }
 
             $footerRow = $firstData + $rows;

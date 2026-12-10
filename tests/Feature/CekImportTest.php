@@ -212,8 +212,12 @@ class CekImportTest extends TestCase
             $this->assertSame('LOT9/2027.01.15', $lot->getCell('C9')->getValue());
             $this->assertEquals(25, $lot->getCell('D9')->getValue());
             $this->assertSame('LOT10/2027.02.01', $lot->getCell('C10')->getValue());
+            // Sub Total = running total Qty ke bawah (25, 25+10).
+            $this->assertEquals(25, $lot->getCell('E9')->getValue());
+            $this->assertEquals(35, $lot->getCell('E10')->getValue());
             // Template dipangkas: 2 lot → 5 baris, footer tepat di bawahnya.
             $this->assertNull($lot->getCell('C13')->getValue());
+            $this->assertNull($lot->getCell('E13')->getValue());
             $this->assertSame('FORM/WH/005/20.2', $lot->getCell('F14')->getValue());
 
             // Blok lot kedua di bawah footer pertama.
@@ -226,10 +230,14 @@ class CekImportTest extends TestCase
             }
             $this->assertNotNull($block2);
             $this->assertSame('LOTX', $lot->getCell('C'.($block2 + 4))->getValue());
+            $this->assertEquals(5, $lot->getCell('D'.($block2 + 4))->getValue());
+            // Sub Total blok kedua mulai dari 0 lagi (reset per item).
+            $this->assertEquals(5, $lot->getCell('E'.($block2 + 4))->getValue());
             // Blok lot minimal 5 baris; nomor hanya 1..qty, sisanya kosong.
             $this->assertSame(1, $lot->getCell('A'.($block2 + 4))->getValue());
             $this->assertNull($lot->getCell('A'.($block2 + 8))->getValue());
             $this->assertNull($lot->getCell('C'.($block2 + 8))->getValue());
+            $this->assertNull($lot->getCell('E'.($block2 + 8))->getValue());
             // Logo blok lanjutan 3 baris di atas judul (pola lot3).
             $lotLogos = [];
             foreach ($lot->getDrawingCollection() as $drawing) {
