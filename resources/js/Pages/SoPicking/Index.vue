@@ -57,7 +57,7 @@ const hasLocationParam = String(props.filters.location_id ?? '') !== '';
 const query = useTableQuery((p) => api.get('/so-picking', { params: p }), {
     search: props.filters.search ?? '',
     page: Number(props.filters.page ?? 1),
-    perPage: 80,
+    perPage: 500,
     filters: {
         state: props.filters.state ?? '',
         product_search: props.filters.product_search ?? '',
