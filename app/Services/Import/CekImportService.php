@@ -5,6 +5,7 @@ namespace App\Services\Import;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -609,6 +610,8 @@ class CekImportService
             $sheet->setCellValue("E{$row}", $running);
             $sheet->setCellValue("F{$row}", null);
         }
+        // Tutup border tabel blok pertama: row terakhir bottom thin.
+        self::fixLotBlockBorders($sheet, 9, $rows);
 
         // Jarak antar blok mengikuti pola lot3: footer, logo, 2 baris kosong, judul.
         $logo = self::blockLogoPath($sheet);
@@ -671,6 +674,8 @@ class CekImportService
                 $sheet->getRowDimension($row)->setRowHeight(18);
                 $sheet->setCellValue("E{$row}", null);
             }
+            // Tutup border tabel tiap blok: row terakhir bottom thin.
+            self::fixLotBlockBorders($sheet, $firstData, $rows);
 
             $footerRow = $firstData + $rows;
             $sheet->setCellValue("F{$footerRow}", 'FORM/WH/005/20.2');
@@ -753,6 +758,8 @@ class CekImportService
                 $sheet->getCell("G{$row}")->setValueExplicit((string) $right, DataType::TYPE_STRING);
             }
         }
+        // Tutup border tabel blok pertama: row terakhir bottom thin.
+        self::fixSnBlockBorders($sheet, 9, $rows);
 
         // getHighestRow() basi setelah removeRow (versi terpasang tetap
         // mengembalikan baris tertinggi template), jadi hitung manual:
@@ -815,6 +822,8 @@ class CekImportService
                     $sheet->getCell("G{$row}")->setValueExplicit((string) $right, DataType::TYPE_STRING);
                 }
             }
+            // Tutup border tabel tiap blok: row terakhir bottom thin.
+            self::fixSnBlockBorders($sheet, $firstData, $rows);
 
             $footerRow = $firstData + $rows;
             $sheet->setCellValue("G{$footerRow}", 'FORM/WH/005/20.1');
@@ -823,6 +832,45 @@ class CekImportService
             self::copyLogo($logo, $sheet, $titleRow - 3);
 
             $cursor = $footerRow + 4;
+        }
+    }
+
+    /**
+     * Tutup border tabel LOT per blok: row pertama top thin, row terakhir
+     * bottom thin, sisanya hair — agar tiap blok terlihat seperti tabel utuh.
+     */
+    private static function fixLotBlockBorders(Worksheet $sheet, int $firstData, int $rows): void
+    {
+        for ($k = 0; $k < $rows; $k++) {
+            $row = $firstData + $k;
+            $top = $k === 0 ? Border::BORDER_THIN : Border::BORDER_HAIR;
+            $bottom = $k === $rows - 1 ? Border::BORDER_THIN : Border::BORDER_HAIR;
+            foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $col) {
+                $borders = $sheet->getStyle("{$col}{$row}")->getBorders();
+                $borders->getTop()->setBorderStyle($top);
+                $borders->getBottom()->setBorderStyle($bottom);
+            }
+        }
+    }
+
+    /**
+     * Tutup border tabel SN per blok: row terakhir bottom thin.
+     * Mengikuti pola template (top thin semua baris, E selalu thin).
+     */
+    private static function fixSnBlockBorders(Worksheet $sheet, int $firstData, int $rows): void
+    {
+        for ($k = 0; $k < $rows; $k++) {
+            $row = $firstData + $k;
+            $isLast = $k === $rows - 1;
+            foreach (['A', 'B', 'C', 'E', 'F', 'G'] as $col) {
+                $borders = $sheet->getStyle("{$col}{$row}")->getBorders();
+                $borders->getTop()->setBorderStyle(Border::BORDER_THIN);
+                if ($col === 'E') {
+                    $borders->getBottom()->setBorderStyle(Border::BORDER_THIN);
+                } else {
+                    $borders->getBottom()->setBorderStyle($isLast ? Border::BORDER_THIN : Border::BORDER_HAIR);
+                }
+            }
         }
     }
 

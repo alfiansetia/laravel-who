@@ -236,6 +236,11 @@ class CekImportTest extends TestCase
             $this->assertNull($lot->getCell('C13')->getValue());
             $this->assertNull($lot->getCell('E13')->getValue());
             $this->assertSame('FORM/WH/005/20.2', $lot->getCell('F14')->getValue());
+            // Border tabel tiap blok: row pertama top thin, row terakhir bottom thin.
+            $this->assertSame('thin', $lot->getStyle('A9')->getBorders()->getTop()->getBorderStyle());
+            $this->assertSame('hair', $lot->getStyle('A10')->getBorders()->getTop()->getBorderStyle());
+            $this->assertSame('thin', $lot->getStyle('A13')->getBorders()->getBottom()->getBorderStyle());
+            $this->assertSame('thin', $lot->getStyle('E13')->getBorders()->getBottom()->getBorderStyle());
 
             // Blok lot kedua di bawah footer pertama.
             $block2 = null;
