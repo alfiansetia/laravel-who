@@ -13,7 +13,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use PhpOffice\PhpWord\TemplateProcessor;
 use ZipArchive;
 
 class KarganUnitController extends Controller
@@ -386,6 +385,10 @@ class KarganUnitController extends Controller
      * Unduh 1 unit sebagai 1 file DOCX gabungan (A6 landscape,
      * 1 SN = 1 halaman). Template: public/master/template_kargan_a6.docx.
      * Dukung ?items=id1,id2 (atau array) untuk unduh sebagian / 1 SN saja.
+     *
+     * Single-pass: template dibaca SEKALI, tiap SN cuma str_replace
+     * di memori lalu digabung dengan page-break. Tanpa file temp per SN
+     * dan tanpa merge DOM berulang (yang bikin 500 SN lambat).
      */
     public function download(Request $request, KarganUnit $karganUnit)
     {
@@ -405,23 +408,78 @@ class KarganUnitController extends Controller
             }
         }
 
-        $files = [];
-        foreach ($items as $item) {
-            $files[] = $this->buildDocxPath($karganUnit, (string) $item->sn);
-        }
+        $vendor = $karganUnit->vendor->name ?? '-';
+        $product = $karganUnit->product ? '['.$karganUnit->product->code.'] '.$karganUnit->product->name : '-';
 
         $suffix = $items->count() === 1 ? '-'.preg_replace('/[^A-Za-z0-9]+/', '-', (string) $items->first()->sn) : '-'.$items->count().'sn';
-        $name = 'kargan-unit-'.$karganUnit->id.$suffix.'-'.now()->format('Ymd-His').'.docx';
-        $path = storage_path('app/'.$name);
-        $this->mergeDocxBodies($files, $path);
-
-        foreach ($files as $file) {
-            if (is_file($file)) {
-                @unlink($file);
-            }
-        }
+        $path = $this->buildMergedDocx(
+            $karganUnit->id,
+            $vendor,
+            $product,
+            $items->map(fn ($item) => (string) $item->sn)->all(),
+            $karganUnit->masaLabel(),
+            $suffix
+        );
 
         return response()->download($path)->deleteFileAfterSend();
+    }
+
+    /**
+     * Bangun 1 DOCX berisi N halaman dari template: 1 SN = 1 halaman.
+     * vendor/product/masa sama untuk semua halaman, hanya SN yang beda —
+     * jadi di-escape sekali di depan, lalu per SN tinggal str_replace.
+     */
+    protected function buildMergedDocx(int $unitId, string $vendor, string $product, array $sns, string $masa, string $suffix): string
+    {
+        $zip = new ZipArchive;
+        $zip->open(public_path('master/template_kargan_a6.docx'));
+        $xml = $zip->getFromName('word/document.xml');
+        $entries = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            if ($name === 'word/document.xml' || str_ends_with($name, '/')) {
+                continue;
+            }
+            $content = $zip->getFromIndex($i);
+            if (is_string($content)) {
+                $entries[$name] = $content;
+            }
+        }
+        $zip->close();
+
+        $bodyOpen = '<w:body>';
+        $at = strpos($xml, $bodyOpen) + strlen($bodyOpen);
+        $head = substr($xml, 0, $at);
+        $rest = substr($xml, $at);
+        $sectAt = strrpos($rest, '<w:sectPr');
+        $bodyInner = substr($rest, 0, $sectAt);
+        $tail = substr($rest, $sectAt);
+
+        $vendor = htmlspecialchars($vendor);
+        $product = htmlspecialchars($product);
+        $masa = htmlspecialchars($masa);
+        $break = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+
+        $pages = [];
+        foreach ($sns as $sn) {
+            $pages[] = str_replace(
+                ['${vendor}', '${product}', '${sn}', '${masa}'],
+                [$vendor, $product, htmlspecialchars($sn), $masa],
+                $bodyInner
+            );
+        }
+
+        $name = 'kargan-unit-'.$unitId.$suffix.'-'.now()->format('Ymd-His').'.docx';
+        $path = storage_path('app/'.$name);
+        $out = new ZipArchive;
+        $out->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        foreach ($entries as $entryName => $content) {
+            $out->addFromString($entryName, $content);
+        }
+        $out->addFromString('word/document.xml', $head.implode($break, $pages).$tail);
+        $out->close();
+
+        return $path;
     }
 
     protected function rules(): array
@@ -490,88 +548,5 @@ class KarganUnitController extends Controller
         throw ValidationException::withMessages([
             'sns' => ["SN sudah dipakai: {$shown}{$more}."],
         ]);
-    }
-
-    protected function buildDocxPath(KarganUnit $unit, string $sn): string
-    {
-        $file = public_path('master/template_kargan_a6.docx');
-        $vendor = $unit->vendor->name ?? '-';
-        $product = $unit->product ? '['.$unit->product->code.'] '.$unit->product->name : '-';
-
-        $template = new TemplateProcessor($file);
-        $template->setValue('vendor', htmlspecialchars($vendor));
-        $template->setValue('product', htmlspecialchars($product));
-        $template->setValue('sn', htmlspecialchars($sn));
-        $template->setValue('masa', htmlspecialchars($unit->masaLabel()));
-
-        $path = storage_path('app/kargan-unit-'.$unit->id.'-'.md5($sn.microtime()).'.docx');
-        $template->saveAs($path);
-
-        return $path;
-    }
-
-    /**
-     * Gabung N docx satu template jadi 1 file: body digabung dengan
-     * page break antar dokumen (copy dari KarganController).
-     */
-    protected function mergeDocxBodies(array $files, string $output): void
-    {
-        $wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-        copy($files[0], $output);
-
-        foreach (array_slice($files, 1) as $file) {
-            $this->appendDocxBody($output, $file, $wordNs);
-        }
-    }
-
-    protected function appendDocxBody(string $basePath, string $appendPath, string $wordNs): void
-    {
-        $zipBase = new ZipArchive;
-        $zipBase->open($basePath);
-        $base = new \DOMDocument;
-        $base->loadXML($zipBase->getFromName('word/document.xml'));
-        $xp = new \DOMXPath($base);
-        $xp->registerNamespace('w', $wordNs);
-        $baseBody = $xp->query('/w:document/w:body')->item(0);
-        $baseSect = $xp->query('w:sectPr', $baseBody)->item(0);
-
-        $zipApp = new ZipArchive;
-        $zipApp->open($appendPath);
-        $app = new \DOMDocument;
-        $app->loadXML($zipApp->getFromName('word/document.xml'));
-        $zipApp->close();
-        $axp = new \DOMXPath($app);
-        $axp->registerNamespace('w', $wordNs);
-        $appBody = $axp->query('/w:document/w:body')->item(0);
-
-        $br = $base->createElementNS($wordNs, 'w:p');
-        $r = $base->createElementNS($wordNs, 'w:r');
-        $brEl = $base->createElementNS($wordNs, 'w:br');
-        $brEl->setAttributeNS($wordNs, 'type', 'page');
-        $r->appendChild($brEl);
-        $br->appendChild($r);
-        if ($baseSect) {
-            $baseBody->insertBefore($br, $baseSect);
-        } else {
-            $baseBody->appendChild($br);
-        }
-
-        foreach (iterator_to_array($appBody->childNodes) as $node) {
-            if ($node->nodeType !== XML_ELEMENT_NODE) {
-                continue;
-            }
-            if ($node->localName === 'sectPr') {
-                continue;
-            }
-            $imported = $base->importNode($node, true);
-            if ($baseSect) {
-                $baseBody->insertBefore($imported, $baseSect);
-            } else {
-                $baseBody->appendChild($imported);
-            }
-        }
-
-        $zipBase->addFromString('word/document.xml', $base->saveXML());
-        $zipBase->close();
     }
 }

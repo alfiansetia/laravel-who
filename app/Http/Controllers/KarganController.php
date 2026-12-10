@@ -332,9 +332,12 @@ class KarganController extends Controller
             return $last !== '' ? $last : (string) $kargan->number;
         })->filter()->values()->all();
 
-        $mergedName = empty($suffixes)
-            ? 'kargan-gabungan-'.now()->format('Ymd-His').'.docx'
-            : Kargan::generateNameFile('kargan_'.implode(',', $suffixes)).'.docx';
+        // Nama file pendek: 1 dokumen = nomornya, bulk = jumlahnya.
+        // (Dulu semua nomor di-join koma — 500 dokumen bikin nama
+        // ratusan karakter sampai gagal simpan di filesystem.)
+        $mergedName = $ordered->count() === 1 && ! empty($suffixes)
+            ? Kargan::generateNameFile('kargan_'.$suffixes[0]).'.docx'
+            : 'kargan-gabungan-'.$ordered->count().'dok-'.now()->format('Ymd-His').'.docx';
         $mergedPath = storage_path('app/'.$mergedName);
         $this->mergeDocxBodies($files, $mergedPath);
 
