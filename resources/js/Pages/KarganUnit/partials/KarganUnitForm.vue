@@ -482,11 +482,13 @@ function openSnModal() {
                         row-key="_key"
                         selectable
                         :selected="snSelected"
+                        sortable
                         empty-title="Belum ada SN"
                         empty-message="Tambah manual, import, atau ambil dari Stock/DO/RI."
                         @update:page="snTable.setPage"
                         @update:per-page="snTable.setPerPage"
                         @update:selected="snSelected = $event"
+                        @sort="snTable.toggleSort"
                     >
                         <template #cell-sn="{ row }">
                             <div class="min-w-0">
