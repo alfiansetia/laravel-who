@@ -12,6 +12,7 @@ import Textarea from '@/components/ui/Textarea.vue';
 import Card from '@/components/ui/Card.vue';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/web';
+import { todayYmd } from '@/lib/format';
 
 const props = defineProps({
     title: { type: String, default: 'Problem' },
@@ -31,7 +32,7 @@ const isEdit = computed(() => props.mode === 'edit');
 
 const f = ref({
     number: props.record?.number ?? props.nextNumber ?? '',
-    date: props.record?.date ?? props.defaultDate ?? new Date().toISOString().slice(0, 10),
+    date: props.record?.date ?? props.defaultDate ?? todayYmd(),
     pic: props.record?.pic ?? '',
     ri_po: props.record?.ri_po ?? '',
     type: props.record?.type ?? 'unit',

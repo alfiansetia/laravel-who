@@ -71,6 +71,18 @@ export function truncate(text, length = 40) {
     return s.length > length ? s.slice(0, length) + '...' : s;
 }
 
+/**
+ * Tanggal hari ini (zona lokal browser = WIB) format Y-m-d untuk
+ * <input type="date">. Jangan pakai new Date().toISOString().slice(0, 10)
+ * karena itu UTC — geser sehari tiap jam 00:00–07:00 WIB.
+ */
+export function todayYmd(daysAgo = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export function formatFileSize(bytes) {
     const n = Number(bytes ?? 0);
     if (!Number.isFinite(n) || n <= 0) {

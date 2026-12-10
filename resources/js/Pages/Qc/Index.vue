@@ -16,6 +16,7 @@ import api from '@/lib/axios';
 import web from '@/lib/web';
 import { copyText } from '@/lib/export';
 import { flattenPackRows } from '@/lib/pack';
+import { todayYmd } from '@/lib/format';
 
 const props = defineProps({
     title: { type: String, default: 'Form QC' },
@@ -54,9 +55,7 @@ function defaultDate() {
     if (props.defaultDate) {
         return props.defaultDate;
     }
-    const d = new Date();
-    d.setDate(d.getDate() - (d.getDay() === 1 ? 3 : 1));
-    return d.toISOString().slice(0, 10);
+    return todayYmd(new Date().getDay() === 1 ? 3 : 1);
 }
 
 const selectedProduct = ref('');

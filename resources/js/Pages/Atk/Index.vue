@@ -16,6 +16,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/web';
 import { copyRows } from '@/lib/export';
+import { todayYmd } from '@/lib/format';
 
 const props = defineProps({
     title: { type: String, default: 'Data ATK' },
@@ -136,11 +137,11 @@ async function deleteBatch() {
 // Transaksi in/out
 const trxOpen = ref(false);
 const trxRow = ref(null);
-const trxForm = ref({ date: new Date().toISOString().slice(0, 10), type: 'in', pic: 'Fabil', qty: 1, desc: '' });
+const trxForm = ref({ date: todayYmd(), type: 'in', pic: 'Fabil', qty: 1, desc: '' });
 const trxErrors = ref({});
 function openTrx(row, type) {
     trxRow.value = row;
-    trxForm.value = { date: new Date().toISOString().slice(0, 10), type, pic: 'Fabil', qty: 1, desc: '' };
+    trxForm.value = { date: todayYmd(), type, pic: 'Fabil', qty: 1, desc: '' };
     trxErrors.value = {};
     trxOpen.value = true;
 }

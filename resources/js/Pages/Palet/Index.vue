@@ -8,7 +8,7 @@ import SuhuToolTabs from '@/components/SuhuToolTabs.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import Input from '@/components/ui/Input.vue';
-import { formatDateDMY } from '@/lib/format';
+import { formatDateDMY, todayYmd } from '@/lib/format';
 
 const props = defineProps({
     title: { type: String, default: 'Pembersihan Palet' },
@@ -16,7 +16,7 @@ const props = defineProps({
     defaults: { type: Object, default: () => ({}) },
 });
 
-const tanggal = ref(props.defaults?.tanggal || new Date().toISOString().slice(0, 10));
+const tanggal = ref(props.defaults?.tanggal || todayYmd());
 const gudangA = ref(props.gudangDefaults?.a || '');
 const gudangB = ref(props.gudangDefaults?.b || '');
 const gudangC = ref(props.gudangDefaults?.c || '');

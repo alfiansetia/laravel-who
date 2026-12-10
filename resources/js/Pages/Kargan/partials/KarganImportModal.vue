@@ -14,6 +14,7 @@ import api from '@/lib/axios';
 import web from '@/lib/web';
 import { getCode, getDesc, odooName, cleanLotName, formatExpDate } from '@/lib/odoo';
 import { useClientTable } from '@/composables/useClientTable';
+import { todayYmd } from '@/lib/format';
 
 const props = defineProps({
     products: { type: Array, default: () => [] },
@@ -67,7 +68,7 @@ const gudang = computed({
 });
 
 const pic = ref('');
-const date = ref(props.defaultDate || new Date().toISOString().slice(0, 10));
+const date = ref(props.defaultDate || todayYmd());
 const selected = ref([]);
 const previewNumbers = ref([]);
 let previewTimer = null;
