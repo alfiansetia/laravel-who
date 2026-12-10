@@ -395,6 +395,10 @@ class KarganUnitController extends Controller
         $karganUnit->loadMissing(['vendor:id,name', 'product:id,code,name', 'items']);
         $items = $karganUnit->items->sortBy('id')->values();
         if ($items->isEmpty()) {
+            if ($this->isApi($request)) {
+                return $this->sendError('Unit ini belum punya SN.', 404);
+            }
+
             return redirect()->back()->with('error', 'Unit ini belum punya SN.');
         }
 
@@ -404,6 +408,10 @@ class KarganUnitController extends Controller
             $ids = collect($ids)->map(fn ($v) => (int) $v)->filter(fn ($v) => $v > 0)->unique()->values();
             $items = $items->whereIn('id', $ids->all())->values();
             if ($items->isEmpty()) {
+                if ($this->isApi($request)) {
+                    return $this->sendError('SN yang dipilih tidak ditemukan.', 404);
+                }
+
                 return redirect()->back()->with('error', 'SN yang dipilih tidak ditemukan.');
             }
         }

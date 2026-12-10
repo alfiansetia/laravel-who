@@ -271,6 +271,24 @@ class KarganUnitTest extends TestCase
             ->assertRedirect();
     }
 
+    public function test_download_post_with_items_body(): void
+    {
+        $product = Product::create(['code' => 'P005', 'name' => 'Produk E']);
+        $unit = KarganUnit::create(['product_id' => $product->id, 'masa' => 1]);
+        $a = $unit->items()->create(['sn' => 'SN-POST-A']);
+        $b = $unit->items()->create(['sn' => 'SN-POST-B']);
+
+        // Pilihan dikirim via body (URL tidak kepanjangan kalau ratusan).
+        $res = $this->postJson('/kargan-units/'.$unit->id.'/download', ['items' => [$a->id, $b->id]]);
+
+        $res->assertOk();
+        $this->assertStringContainsString('wordprocessingml', $res->headers->get('Content-Type'));
+
+        // ID tak dikenal via JSON → 404 JSON, bukan redirect.
+        $this->postJson('/kargan-units/'.$unit->id.'/download', ['items' => [999999]])
+            ->assertStatus(404);
+    }
+
     public function test_download_merges_one_page_per_sn_with_values(): void
     {
         $vendor = Vendor::create(['name' => 'Vendor B']);

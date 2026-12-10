@@ -382,12 +382,43 @@ function downloadRow(row) {
     window.open(`/kargan-units/${props.record.id}/download?items=${row.id}`, '_blank');
 }
 
-function downloadSelected() {
+/** Unduh yang dicentang via POST body (URL GET kepanjangan kalau ratusan). */
+const downloading = ref(false);
+async function downloadSelected() {
     if (!selectedItemIds.value.length) {
         toast.warning('Centang dulu SN yang mau diunduh.');
         return;
     }
-    window.open(`/kargan-units/${props.record.id}/download?items=${selectedItemIds.value.join(',')}`, '_blank');
+    if (downloading.value) {
+        return;
+    }
+    downloading.value = true;
+    try {
+        const res = await web.post(`/kargan-units/${props.record.id}/download`, { items: selectedItemIds.value }, { responseType: 'blob', block: true });
+        const blob = new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileNameFromDisposition(res.headers?.['content-disposition']) ?? `kargan-unit-${props.record.id}-${selectedItemIds.value.length}sn.docx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast.success(`${selectedItemIds.value.length} SN diunduh.`);
+    } catch (e) {
+        // Error JSON ikut tertangani interceptor axios (res blob tidak bisa dibaca di sini).
+    } finally {
+        downloading.value = false;
+    }
+}
+
+function fileNameFromDisposition(header) {
+    if (!header) {
+        return null;
+    }
+    const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(String(header));
+    const name = m?.[1]?.replace(/^"|"$/g, '').trim();
+    return name || null;
 }
 
 function openSnModal() {
@@ -434,7 +465,7 @@ function openSnModal() {
                     <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2">
                         <Button size="sm" @click="addRow"><Plus /> SN</Button>
                         <Button variant="outline" size="sm" @click="openSnModal"><PackagePlus /> Ambil SN</Button>
-                        <Button variant="outline" size="sm" :disabled="!selectedItemIds.length" @click="downloadSelected"><Download /> Unduh{{ selectedItemIds.length ? ` (${selectedItemIds.length})` : '' }}</Button>
+                        <Button variant="outline" size="sm" :disabled="!selectedItemIds.length || downloading" @click="downloadSelected"><Download /> Unduh{{ selectedItemIds.length ? ` (${selectedItemIds.length})` : '' }}</Button>
                         <Button variant="outline" size="sm" :disabled="itemsRefreshing" title="Muat ulang daftar SN dari database" @click="reloadItems"><RefreshCw :class="itemsRefreshing ? 'animate-spin' : ''" /> Refresh</Button>
                         <Button variant="destructive" size="sm" :disabled="!rows.length" @click="deleteAllItems"><Trash2 /> Hapus Semua</Button>
                         <Input :model-value="snSearchBox" type="search" placeholder="Cari SN..." class="max-w-xs" @input="onSnSearchInput" />
