@@ -8,6 +8,7 @@ import SuhuToolTabs from '@/components/SuhuToolTabs.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import Input from '@/components/ui/Input.vue';
+import { formatDateDMY } from '@/lib/format';
 
 const props = defineProps({
     title: { type: String, default: 'Pembersihan Palet' },
@@ -20,10 +21,7 @@ const gudangA = ref(props.gudangDefaults?.a || '');
 const gudangB = ref(props.gudangDefaults?.b || '');
 const gudangC = ref(props.gudangDefaults?.c || '');
 
-const tanggalLabel = computed(() => {
-    const parts = String(tanggal.value || '').split('-');
-    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : '';
-});
+const tanggalLabel = computed(() => formatDateDMY(tanggal.value));
 
 function onDownload() {
     const params = new URLSearchParams({
