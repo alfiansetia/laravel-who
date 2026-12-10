@@ -87,6 +87,7 @@ function resetFilter() {
 
 const columns = [
     { key: 'name', label: 'No', mono: true },
+    { key: 'force_date', label: 'FDate' },
     { key: 'partner_id', label: 'Vendor' },
     { key: 'origin', label: 'PO' },
     { key: 'note_to_wh', label: 'Notes' },
@@ -396,6 +397,7 @@ query.fetch();
             @row-click="openDetail"
         >
             <template #cell-name="{ row }"><b>{{ row.name ?? '-' }}</b></template>
+            <template #cell-force_date="{ row }">{{ formatOdooDate(row.force_date) }}</template>
             <template #cell-partner_id="{ row }">{{ Array.isArray(row.partner_id) ? odooName(row.partner_id) : '-' }}</template>
             <template #cell-origin="{ row }">{{ row.origin ?? '-' }}</template>
             <template #cell-note_to_wh="{ row }">{{ truncate(row.note_to_wh, 50) }}</template>
