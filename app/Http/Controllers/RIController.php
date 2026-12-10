@@ -148,11 +148,9 @@ class RIController extends Controller
         $lines = is_array($ri['move_line_ids_without_package_detail'] ?? null) ? $ri['move_line_ids_without_package_detail'] : [];
         $blocks = CekImportService::productBlocks($lines);
         // Tiap produk muncul di kedua sheet; gudang memilah pakai lot atau SN.
+        // SN tidak punya kolom Qty — qty diwujudkan sebagai banyak baris ke bawah.
         $lotGroups = $blocks;
-        $snGroups = array_map(fn ($b) => [
-            'name' => $b['name'],
-            'serials' => array_map(fn ($l) => (string) ($l['lot'] ?? ''), $b['lines']),
-        ], $blocks);
+        $snGroups = CekImportService::snGroups($blocks);
         $noteWh = (string) ($ri['note_to_wh'] ?? '');
 
         $path = CekImportService::buildFilled($poName, $riName, $vendorName, $vendorAddress, $noteWh, $items, $lotGroups, $snGroups, ...$this->riSequence($riServices, $ri, $poName, $riName));

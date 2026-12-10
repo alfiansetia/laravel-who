@@ -268,6 +268,41 @@ class CekImportService
     }
 
     /**
+     * Bangun grup SN dari blok produk: tiap lot diulang sebanyak qty-nya
+     * agar di sheet SN tertulis ke bawah (SN A qty 3 → 3 baris A).
+     * Lot punya kolom Qty, SN tidak — jadi qty diwujudkan sebagai banyak baris.
+     *
+     * @param  array<int, array{name: string, lines: array<int, array{lot: string, qty: float|int}>}>  $blocks
+     * @return array<int, array{name: string, serials: array<int, string>}>
+     */
+    public static function snGroups(array $blocks): array
+    {
+        $groups = [];
+        foreach ($blocks as $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+            $serials = [];
+            foreach ((array) ($block['lines'] ?? []) as $line) {
+                if (! is_array($line)) {
+                    continue;
+                }
+                $qty = (int) ($line['qty'] ?? 1);
+                if ($qty < 1) {
+                    $qty = 1;
+                }
+                $lot = (string) ($line['lot'] ?? '');
+                for ($i = 0; $i < $qty; $i++) {
+                    $serials[] = $lot;
+                }
+            }
+            $groups[] = ['name' => (string) ($block['name'] ?? ''), 'serials' => $serials];
+        }
+
+        return $groups;
+    }
+
+    /**
      * Label "Lot / Ed" untuk satu move line: "LOT" atau "LOT/YYYY.MM.DD".
      */
     public static function lotLabel(mixed $line): string

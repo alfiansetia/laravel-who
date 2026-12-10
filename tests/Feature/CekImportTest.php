@@ -130,6 +130,23 @@ class CekImportTest extends TestCase
         );
     }
 
+    public function test_sn_groups_expand_by_qty(): void
+    {
+        $groups = CekImportService::snGroups([
+            ['name' => '[A001] Barang', 'lines' => [
+                ['lot' => 'A', 'qty' => 3],
+                ['lot' => 'B', 'qty' => 1],
+            ]],
+            ['name' => '[B002] Barang', 'lines' => [
+                ['lot' => 'SN001', 'qty' => 2],
+            ]],
+        ]);
+
+        // SN A qty 3 → 3 baris A, dst (lot punya kolom Qty, SN diwujudkan ke bawah).
+        $this->assertSame(['A', 'A', 'A', 'B'], $groups[0]['serials']);
+        $this->assertSame(['SN001', 'SN001'], $groups[1]['serials']);
+    }
+
     public function test_product_blocks_group_per_product(): void
     {
         $blocks = CekImportService::productBlocks([
