@@ -42,16 +42,16 @@ class CekImportTest extends TestCase
                 }
             }
             $this->assertNotNull($karton);
-            // Header karton = formula ke sheet cek import (PO/RI/nomor/tgl/vendor/alamat/koli/tgl cek).
-            $this->assertSame("='cek import'!A5", $karton->getCell('A5')->getValue());
-            $this->assertSame("='cek import'!E5", $karton->getCell('E5')->getValue());
+            // Header karton disalin sebagai value dari sheet cek import (bukan formula).
+            $this->assertSame('PO : PO01617', $karton->getCell('A5')->getValue());
+            $this->assertSame('RI : CENT/IN/02573', $karton->getCell('E5')->getValue());
             // Header karton mengikuti sheet cek import (input sekali saja).
-            $this->assertSame("='cek import'!C7", $karton->getCell('C7')->getValue());
-            $this->assertSame("='cek import'!C8", $karton->getCell('C8')->getValue());
-            $this->assertSame("='cek import'!C9", $karton->getCell('C9')->getValue());
-            $this->assertSame("='cek import'!C10", $karton->getCell('C10')->getValue());
-            $this->assertSame("='cek import'!C11", $karton->getCell('C11')->getValue());
-            $this->assertSame("='cek import'!F12", $karton->getCell('E11')->getValue());
+            $this->assertSame($import->getCell('C7')->getValue(), $karton->getCell('C7')->getValue());
+            $this->assertSame($import->getCell('C8')->getValue(), $karton->getCell('C8')->getValue());
+            $this->assertSame($import->getCell('C9')->getValue(), $karton->getCell('C9')->getValue());
+            $this->assertSame($import->getCell('C10')->getValue(), $karton->getCell('C10')->getValue());
+            $this->assertSame($import->getCell('C11')->getValue(), $karton->getCell('C11')->getValue());
+            $this->assertSame($import->getCell('F12')->getValue(), $karton->getCell('E11')->getValue());
             $this->assertSame('PO : PO01617', $karton->getCell('A5')->getCalculatedValue());
             $this->assertSame('RI : CENT/IN/02573', $karton->getCell('E5')->getCalculatedValue());
             $this->assertSame(': OTH Others', $karton->getCell('C9')->getCalculatedValue());
@@ -61,6 +61,15 @@ class CekImportTest extends TestCase
             $this->assertNull($karton->getCell('C13')->getValue());
             $this->assertNull($karton->getCell('D13')->getValue());
             $this->assertNull($karton->getCell('E13')->getValue());
+            // Tidak ada formula tersisa di semua sheet (aman dicopas ke workbook lain).
+            foreach ($wb->getAllSheets() as $sheet) {
+                foreach ($sheet->getCoordinates(false) as $coord) {
+                    $v = $sheet->getCell($coord)->getValue();
+                    if (is_string($v)) {
+                        $this->assertFalse(str_starts_with($v, '='), "Formula tersisa di {$sheet->getTitle()}!{$coord}: {$v}");
+                    }
+                }
+            }
 
             $wb->disconnectWorksheets();
         } finally {
@@ -228,8 +237,8 @@ class CekImportTest extends TestCase
             }
             $this->assertCount(2, $lotLogos);
             $this->assertContains('A'.($block2 - 4), $lotLogos);
-            // Tgl blok lanjutan mengikuti blok pertama.
-            $this->assertSame('=F6', $lot->getCell('F'.($block2 + 1))->getValue());
+            // Tgl blok lanjutan disalin sebagai value (bukan =F6).
+            $this->assertSame($lot->getCell('F6')->getValue(), $lot->getCell('F'.($block2 + 1))->getValue());
 
             // Final: tepat 4 sheet (cek import, cek by karton, lot, sn).
             $titles = array_map(fn ($s) => trim((string) $s->getTitle()), $wb->getAllSheets());
@@ -246,9 +255,10 @@ class CekImportTest extends TestCase
                 }
             }
             $this->assertNotNull($karton);
-            $this->assertSame("='cek import'!B15", $karton->getCell('B13')->getValue());
+            // Sheet karton terisi value langsung (bukan formula).
+            $this->assertSame('A001', $karton->getCell('B13')->getValue());
             $this->assertSame('A001', $karton->getCell('B13')->getCalculatedValue());
-            $this->assertSame("='cek import'!C15", $karton->getCell('C13')->getValue());
+            $this->assertSame('[A001] Barang Lot', $karton->getCell('C13')->getValue());
             $this->assertSame('[A001] Barang Lot', $karton->getCell('C13')->getCalculatedValue());
             // QTY karton = qty datang sebagai value.
             $this->assertEquals(35, $karton->getCell('D13')->getValue());
@@ -277,8 +287,8 @@ class CekImportTest extends TestCase
             $this->assertSame('LOT10/2027.02.01', $sn->getCell('C'.($snBlock2 + 5))->getValue());
             $this->assertSame(2, $sn->getCell('A'.($snBlock2 + 5))->getValue());
             $this->assertNull($sn->getCell('A'.($snBlock2 + 8))->getValue());
-            // Tgl blok lanjutan mengikuti blok pertama.
-            $this->assertSame('=G6', $sn->getCell('G'.($snBlock2 + 1))->getValue());
+            // Tgl blok lanjutan disalin sebagai value (bukan =G6).
+            $this->assertSame($sn->getCell('G6')->getValue(), $sn->getCell('G'.($snBlock2 + 1))->getValue());
             // Logo blok lanjutan 3 baris di atas judul (pola sn3).
             $snLogos = [];
             foreach ($sn->getDrawingCollection() as $drawing) {
@@ -286,6 +296,21 @@ class CekImportTest extends TestCase
             }
             $this->assertCount(2, $snLogos);
             $this->assertContains('A'.($snBlock2 - 4), $snLogos);
+
+            // Header lot/sn blok pertama = value PO/RI (bukan formula).
+            $this->assertSame('RI : CENT/IN/02573', $lot->getCell('A6')->getValue());
+            $this->assertSame('PO : PO01617', $lot->getCell('D6')->getValue());
+            $this->assertSame('RI : CENT/IN/02573', $sn->getCell('A6')->getValue());
+            $this->assertSame('PO : PO01617', $sn->getCell('D6')->getValue());
+            // Tidak ada formula tersisa di semua sheet (aman dicopas ke workbook lain).
+            foreach ($wb->getAllSheets() as $sheet) {
+                foreach ($sheet->getCoordinates(false) as $coord) {
+                    $v = $sheet->getCell($coord)->getValue();
+                    if (is_string($v)) {
+                        $this->assertFalse(str_starts_with($v, '='), "Formula tersisa di {$sheet->getTitle()}!{$coord}: {$v}");
+                    }
+                }
+            }
 
             $wb->disconnectWorksheets();
         } finally {

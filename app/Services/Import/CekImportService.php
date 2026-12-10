@@ -67,10 +67,11 @@ class CekImportService
             $importSheet->setCellValue("F{$row}", null);
         }
 
-        self::linkKartonToImport($kartonSheet);
+        self::copyKartonHeader($importSheet, $kartonSheet);
 
         // Cek import biasa: sheet cek by karton dikosongkan untuk diisi manual.
-        // Hanya header yang link ke sheet cek import; baris item A-E dibiarkan kosong.
+        // Hanya header yang disalin sebagai value dari sheet cek import;
+        // baris item A-E dibiarkan kosong.
         // Yang terisi hanya di aksi cek import terisi (buildFilled).
         $kartonStart = 13;
         $kartonEnd = 38;
@@ -85,6 +86,9 @@ class CekImportService
         if (! file_exists(dirname($outputPath))) {
             mkdir(dirname($outputPath), 0775, true);
         }
+
+        // Pastikan tidak ada sisa formula template (mis. lot/sn A6/D6).
+        self::flattenFormulas($spreadsheet);
 
         (new Xlsx($spreadsheet))->save($outputPath);
         $spreadsheet->disconnectWorksheets();
@@ -126,7 +130,9 @@ class CekImportService
         $importSheet->setCellValue('C9', ': '.self::dash($vendorName));
         $importSheet->setCellValue('C10', ': '.self::dash($vendorAddress));
 
-        self::linkKartonToImport($kartonSheet);
+        $poLabel = 'PO : '.trim($poName);
+        $riLabel = self::riLabel($riName, $riPosition, $riTotal);
+        self::copyKartonHeader($importSheet, $kartonSheet);
 
         $count = count($items);
         $capacity = self::END_ROW - self::START_ROW + 1;
@@ -157,12 +163,12 @@ class CekImportService
             $kartonSheet->duplicateStyle($baseStyle, "A{$kartonStart}:E".($kartonEnd + $count - $kartonCapacity));
         }
         foreach (array_values($items) as $i => $item) {
-            $importRow = self::START_ROW + $i;
             $row = $kartonStart + $i;
-            // QTY karton = qty datang sebagai value, bukan formula.
-            $kartonSheet->setCellValue("A{$row}", "='cek import'!A{$importRow}");
-            $kartonSheet->setCellValue("B{$row}", "='cek import'!B{$importRow}");
-            $kartonSheet->setCellValue("C{$row}", "='cek import'!C{$importRow}");
+            // QTY karton = qty datang sebagai value; kode/nama disalin sebagai
+            // value (bukan formula) agar bisa dicopas ke workbook lain.
+            $kartonSheet->setCellValue("A{$row}", $i + 1);
+            $kartonSheet->getCell("B{$row}")->setValueExplicit((string) ($item['code'] ?? ''), DataType::TYPE_STRING);
+            $kartonSheet->getCell("C{$row}")->setValueExplicit((string) ($item['name'] ?? ''), DataType::TYPE_STRING);
             $kartonSheet->setCellValue("D{$row}", $item['done'] ?? $item['qty'] ?? null);
             // Keterangan dikosongkan untuk diisi manual.
             $kartonSheet->setCellValue("E{$row}", null);
@@ -174,8 +180,8 @@ class CekImportService
             $importSheet->setCellValue('A40', $note);
         }
 
-        self::fillLotSheet($spreadsheet, $lotGroups);
-        self::fillSnSheet($spreadsheet, $snGroups);
+        self::fillLotSheet($spreadsheet, $lotGroups, $poLabel, $riLabel);
+        self::fillSnSheet($spreadsheet, $snGroups, $poLabel, $riLabel);
 
         // File terisi hanya berisi 4 sheet: cek import, cek by karton, lot, sn.
         foreach ($spreadsheet->getAllSheets() as $sheet) {
@@ -183,6 +189,9 @@ class CekImportService
                 $spreadsheet->removeSheetByIndex($spreadsheet->getIndex($sheet));
             }
         }
+
+        // Pastikan tidak ada formula tersisa agar bisa dicopas ke workbook lain.
+        self::flattenFormulas($spreadsheet);
 
         $filename = self::filenameFilled($poName, $vendorName, $riName);
         $outputPath = storage_path('app/temp/'.$filename);
@@ -382,18 +391,45 @@ class CekImportService
 
     /**
      * Header karton (PO, RI, nomor, tanggal, vendor, alamat, koli, tgl cek)
-     * mengikuti sheet cek import — cukup input sekali di sana.
+     * disalin sebagai value dari sheet cek import (bukan formula) agar
+     * bisa dicopas ke workbook lain tanpa tautan antar-sheet.
      */
-    private static function linkKartonToImport(Worksheet $kartonSheet): void
+    private static function copyKartonHeader(Worksheet $importSheet, Worksheet $kartonSheet): void
     {
-        $kartonSheet->setCellValue('A5', "='cek import'!A5");
-        $kartonSheet->setCellValue('E5', "='cek import'!E5");
-        $kartonSheet->setCellValue('C7', "='cek import'!C7");
-        $kartonSheet->setCellValue('C8', "='cek import'!C8");
-        $kartonSheet->setCellValue('C9', "='cek import'!C9");
-        $kartonSheet->setCellValue('C10', "='cek import'!C10");
-        $kartonSheet->setCellValue('C11', "='cek import'!C11");
-        $kartonSheet->setCellValue('E11', "='cek import'!F12");
+        $kartonSheet->setCellValue('A5', $importSheet->getCell('A5')->getValue());
+        $kartonSheet->setCellValue('E5', $importSheet->getCell('E5')->getValue());
+        $kartonSheet->setCellValue('C7', $importSheet->getCell('C7')->getValue());
+        $kartonSheet->setCellValue('C8', $importSheet->getCell('C8')->getValue());
+        $kartonSheet->setCellValue('C9', $importSheet->getCell('C9')->getValue());
+        $kartonSheet->setCellValue('C10', $importSheet->getCell('C10')->getValue());
+        $kartonSheet->setCellValue('C11', $importSheet->getCell('C11')->getValue());
+        $kartonSheet->setCellValue('E11', $importSheet->getCell('F12')->getValue());
+    }
+
+    /**
+     * Ubah semua sisa formula ("=...") menjadi value hasil kalkulasi agar
+     * file hasil download tidak membawa tautan antar-sheet/workbook.
+     */
+    private static function flattenFormulas(Spreadsheet $spreadsheet): void
+    {
+        foreach ($spreadsheet->getAllSheets() as $sheet) {
+            foreach ($sheet->getCoordinates(false) as $coord) {
+                $cell = $sheet->getCell($coord);
+                $value = $cell->getValue();
+                if (! is_string($value) || ! str_starts_with($value, '=')) {
+                    continue;
+                }
+                try {
+                    $calculated = $cell->getCalculatedValue();
+                } catch (\Throwable) {
+                    $calculated = null;
+                }
+                if (is_string($calculated) && str_starts_with($calculated, '=')) {
+                    $calculated = null;
+                }
+                $cell->setValue($calculated);
+            }
+        }
     }
 
     /**
@@ -488,11 +524,22 @@ class CekImportService
     /**
      * @param  array<int, array{name: string, lines: array<int, array{lot: string, qty: float|int}>}>  $lotGroups
      */
-    private static function fillLotSheet(Spreadsheet $spreadsheet, array $lotGroups): void
+    private static function fillLotSheet(Spreadsheet $spreadsheet, array $lotGroups, string $poLabel = '', string $riLabel = ''): void
     {
         $sheet = self::lotSheet($spreadsheet);
         if (! $sheet || $lotGroups === []) {
             return;
+        }
+
+        if ($poLabel !== '') {
+            $sheet->setCellValue('D6', $poLabel);
+        }
+        if ($riLabel !== '') {
+            $sheet->setCellValue('A6', $riLabel);
+        }
+        $lotDateLabel = $sheet->getCell('F6')->getValue();
+        if (is_string($lotDateLabel) && str_starts_with($lotDateLabel, '=')) {
+            $lotDateLabel = 'Tgl  :  ';
         }
 
         $lotGroups = array_values($lotGroups);
@@ -548,10 +595,10 @@ class CekImportService
             $sheet->setCellValue("B{$namaRow}", null);
             $sheet->getRowDimension($namaRow)->setRowHeight(17.25);
 
-            $sheet->setCellValue("A{$refRow}", "='cek import'!\$E\$5");
-            $sheet->setCellValue("D{$refRow}", "='cek import'!\$A\$5");
-            // Tgl blok lanjutan mengikuti blok pertama (cukup input sekali di F6).
-            $sheet->setCellValue("F{$refRow}", '=F6');
+            $sheet->setCellValue("A{$refRow}", $riLabel !== '' ? $riLabel : $sheet->getCell('A6')->getValue());
+            $sheet->setCellValue("D{$refRow}", $poLabel !== '' ? $poLabel : $sheet->getCell('D6')->getValue());
+            // Tgl blok lanjutan disalin sebagai value (bukan =F6).
+            $sheet->setCellValue("F{$refRow}", $lotDateLabel);
             $sheet->duplicateStyle($sheet->getStyle('A6'), "A{$refRow}");
             $sheet->duplicateStyle($sheet->getStyle('D6'), "D{$refRow}");
             $sheet->duplicateStyle($sheet->getStyle('F6'), "F{$refRow}");
@@ -599,11 +646,22 @@ class CekImportService
     /**
      * @param  array<int, array{name: string, serials: array<int, string>}>  $snGroups
      */
-    private static function fillSnSheet(Spreadsheet $spreadsheet, array $snGroups): void
+    private static function fillSnSheet(Spreadsheet $spreadsheet, array $snGroups, string $poLabel = '', string $riLabel = ''): void
     {
         $sheet = self::snSheet($spreadsheet);
         if (! $sheet || $snGroups === []) {
             return;
+        }
+
+        if ($poLabel !== '') {
+            $sheet->setCellValue('D6', $poLabel);
+        }
+        if ($riLabel !== '') {
+            $sheet->setCellValue('A6', $riLabel);
+        }
+        $snDateLabel = $sheet->getCell('G6')->getValue();
+        if (is_string($snDateLabel) && str_starts_with($snDateLabel, '=')) {
+            $snDateLabel = 'Tgl  :  ';
         }
 
         $snGroups = array_values($snGroups);
@@ -681,10 +739,10 @@ class CekImportService
             $sheet->setCellValue("B{$namaRow}", null);
             $sheet->getRowDimension($namaRow)->setRowHeight(18.75);
 
-            $sheet->setCellValue("A{$refRow}", "='cek import'!\$E\$5");
-            $sheet->setCellValue("D{$refRow}", "='cek import'!\$A\$5");
-            // Tgl blok lanjutan mengikuti blok pertama (cukup input sekali di G6).
-            $sheet->setCellValue("G{$refRow}", '=G6');
+            $sheet->setCellValue("A{$refRow}", $riLabel !== '' ? $riLabel : $sheet->getCell('A6')->getValue());
+            $sheet->setCellValue("D{$refRow}", $poLabel !== '' ? $poLabel : $sheet->getCell('D6')->getValue());
+            // Tgl blok lanjutan disalin sebagai value (bukan =G6).
+            $sheet->setCellValue("G{$refRow}", $snDateLabel);
             $sheet->duplicateStyle($sheet->getStyle('A6'), "A{$refRow}");
             $sheet->duplicateStyle($sheet->getStyle('D6'), "D{$refRow}");
 
