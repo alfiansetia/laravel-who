@@ -436,6 +436,45 @@ class KarganUnitController extends Controller
     }
 
     /**
+     * Cetak kartu garansi sebagai HTML siap print (A6 landscape,
+     * 1 SN = 1 halaman). Dukung ?items=id1,id2 untuk cetak sebagian.
+     */
+    public function print(Request $request, KarganUnit $karganUnit)
+    {
+        $karganUnit->loadMissing(['vendor:id,name', 'product:id,code,name', 'items']);
+        $items = $karganUnit->items->sortBy('id')->values();
+        if ($items->isEmpty()) {
+            if ($this->isApi($request)) {
+                return $this->sendError('Unit ini belum punya SN.', 404);
+            }
+
+            return redirect()->back()->with('error', 'Unit ini belum punya SN.');
+        }
+
+        $filter = $request->input('items', $request->input('item'));
+        if ($filter !== null && $filter !== '') {
+            $ids = is_array($filter) ? $filter : explode(',', (string) $filter);
+            $ids = collect($ids)->map(fn ($v) => (int) $v)->filter(fn ($v) => $v > 0)->unique()->values();
+            $items = $items->whereIn('id', $ids->all())->values();
+            if ($items->isEmpty()) {
+                if ($this->isApi($request)) {
+                    return $this->sendError('SN yang dipilih tidak ditemukan.', 404);
+                }
+
+                return redirect()->back()->with('error', 'SN yang dipilih tidak ditemukan.');
+            }
+        }
+
+        return response()->view('kargan_unit.print', [
+            'unitId' => $karganUnit->id,
+            'vendor' => $karganUnit->vendor->name ?? '-',
+            'productLabel' => $karganUnit->product ? '['.$karganUnit->product->code.'] '.$karganUnit->product->name : '-',
+            'masa' => $karganUnit->masaLabel(),
+            'items' => $items->map(fn ($item) => (string) $item->sn)->values(),
+        ]);
+    }
+
+    /**
      * Bangun 1 DOCX berisi N halaman dari template: 1 SN = 1 halaman.
      * vendor/product/masa sama untuk semua halaman, hanya SN yang beda —
      * jadi di-escape sekali di depan, lalu per SN tinggal str_replace.

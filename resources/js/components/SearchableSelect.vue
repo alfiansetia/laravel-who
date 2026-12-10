@@ -70,12 +70,17 @@ function placePanel() {
     }
     const rect = el.getBoundingClientRect();
     const panelHeight = 240;
+    const margin = 8;
+    // Panel selebar trigger, tapi tidak boleh keluar viewport
+    // (teks option panjang tidak boleh mendorong panel ke kanan).
+    const width = Math.max(0, Math.min(rect.width, window.innerWidth - margin * 2));
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
     const spaceBelow = window.innerHeight - rect.bottom;
     const above = spaceBelow < panelHeight + 8 && rect.top > panelHeight + 8;
     panelStyle.value = {
         position: 'fixed',
-        left: `${Math.max(8, rect.left)}px`,
-        width: `${rect.width}px`,
+        left: `${left}px`,
+        width: `${width}px`,
         zIndex: 200,
         ...(above
             ? { bottom: `${Math.max(8, window.innerHeight - rect.top + 4)}px`, maxHeight: `${Math.min(panelHeight, rect.top - 16)}px` }
@@ -164,7 +169,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div>
+    <div class="min-w-0">
         <button
             ref="triggerEl"
             type="button"

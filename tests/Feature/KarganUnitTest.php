@@ -339,6 +339,36 @@ class KarganUnitTest extends TestCase
         $this->assertSame($productC->id, $unitX->fresh()->product_id);
     }
 
+    public function test_print_returns_html_cards_with_items_filter(): void
+    {
+        $vendor = Vendor::create(['name' => 'Vendor Print']);
+        $product = Product::create(['code' => 'PPR', 'name' => 'Produk Print']);
+        $unit = KarganUnit::create(['vendor_id' => $vendor->id, 'product_id' => $product->id, 'masa' => 2]);
+        $a = $unit->items()->create(['sn' => 'SN-PRINT-A']);
+        $unit->items()->create(['sn' => 'SN-PRINT-B']);
+
+        $res = $this->get('/kargan-units/'.$unit->id.'/print');
+        $res->assertOk();
+        $this->assertStringContainsString('text/html', $res->headers->get('Content-Type'));
+        $html = $res->getContent();
+        $this->assertStringContainsString('SN-PRINT-A', $html);
+        $this->assertStringContainsString('SN-PRINT-B', $html);
+        $this->assertStringContainsString('Vendor Print', $html);
+        $this->assertStringContainsString('[PPR] Produk Print', $html);
+        $this->assertStringContainsString('2 Tahun', $html);
+
+        // Filter 1 SN → kartu lain tidak ikut.
+        $filtered = $this->get('/kargan-units/'.$unit->id.'/print?items='.$a->id);
+        $filtered->assertOk();
+        $this->assertStringContainsString('SN-PRINT-A', $filtered->getContent());
+        $this->assertStringNotContainsString('SN-PRINT-B', $filtered->getContent());
+
+        // Unit tanpa SN → redirect (web) / 404 (json).
+        $empty = KarganUnit::create(['product_id' => $product->id, 'masa' => 1]);
+        $this->get('/kargan-units/'.$empty->id.'/print')->assertRedirect();
+        $this->getJson('/kargan-units/'.$empty->id.'/print')->assertStatus(404);
+    }
+
     public function test_download_merges_one_page_per_sn_with_values(): void
     {
         $vendor = Vendor::create(['name' => 'Vendor B']);

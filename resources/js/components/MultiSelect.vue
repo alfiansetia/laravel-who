@@ -100,7 +100,7 @@ function clearAll() {
 </script>
 
 <template>
-    <div ref="rootEl" class="relative">
+    <div ref="rootEl" class="relative min-w-0">
         <button
             type="button"
             class="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-sm"

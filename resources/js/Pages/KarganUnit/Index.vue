@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Copy, Download, Plus, RefreshCw, Trash2 } from '@lucide/vue';
+import { Copy, Download, Plus, Printer, RefreshCw, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -86,6 +86,9 @@ function goEdit(row) {
 function downloadRow(row) {
     window.open(`/kargan-units/${row.id}/download`, '_blank');
 }
+function printRow(row) {
+    window.open(`/kargan-units/${row.id}/print`, '_blank');
+}
 
 async function deleteBatch() {
     if (selected.value.length === 0) {
@@ -152,13 +155,16 @@ query.fetch();
                 @update:selected="selected = $event"
                 @row-click="goEdit"
             >
-                <template #cell-product="{ row }">{{ row.product ? `[${row.product.code}] ${row.product.name}` : '-' }}</template>
+                <template #cell-product="{ row }">
+                    <span class="block max-w-[320px] truncate" :title="row.product ? `[${row.product.code}] ${row.product.name}` : '-'">{{ row.product ? `[${row.product.code}] ${row.product.name}` : '-' }}</span>
+                </template>
                 <template #cell-vendor="{ row }">{{ row.vendor?.name ?? '-' }}</template>
                 <template #cell-masa="{ row }">{{ row.masa ?? 1 }} Tahun</template>
                 <template #cell-sn_count="{ row }">{{ row.items_count ?? 0 }}</template>
                 <template #actions="{ row }">
                     <div class="flex justify-end gap-1">
                         <Button variant="outline" size="sm" title="Unduh DOCX (1 SN = 1 halaman A6)" @click="downloadRow(row)"><Download /></Button>
+                        <Button variant="outline" size="sm" title="Cetak HTML (1 SN = 1 halaman A6)" @click="printRow(row)"><Printer /></Button>
                     </div>
                 </template>
             </DataTable>

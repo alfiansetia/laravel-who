@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowLeft, Download, Eraser, FileDown, PackagePlus, Plus, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { ArrowLeft, Download, Eraser, FileDown, PackagePlus, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
 import FormField from '@/components/FormField.vue';
@@ -382,6 +382,28 @@ function downloadRow(row) {
     window.open(`/kargan-units/${props.record.id}/download?items=${row.id}`, '_blank');
 }
 
+function printCurrent() {
+    if (isEdit.value) {
+        window.open(`/kargan-units/${props.record.id}/print`, '_blank');
+    }
+}
+
+function printRow(row) {
+    if (!row?.id) {
+        toast.warning('Baris ini belum tersimpan, tidak bisa dicetak.');
+        return;
+    }
+    window.open(`/kargan-units/${props.record.id}/print?items=${row.id}`, '_blank');
+}
+
+function printSelected() {
+    if (!selectedItemIds.value.length) {
+        toast.warning('Centang dulu SN yang mau dicetak.');
+        return;
+    }
+    window.open(`/kargan-units/${props.record.id}/print?items=${selectedItemIds.value.join(',')}`, '_blank');
+}
+
 /** Unduh yang dicentang via POST body (URL GET kepanjangan kalau ratusan). */
 const downloading = ref(false);
 async function downloadSelected() {
@@ -436,6 +458,7 @@ function openSnModal() {
             <template #actions>
                 <Button variant="outline" size="sm" @click="goBack"><ArrowLeft /> Kembali</Button>
                 <Button v-if="isEdit" variant="outline" size="sm" @click="downloadCurrent"><Download /> Unduh Semua</Button>
+                <Button v-if="isEdit" variant="outline" size="sm" @click="printCurrent"><Printer /> Print</Button>
                 <Button size="sm" @click="save"><Save /> Simpan</Button>
             </template>
         </PageHeader>
@@ -466,6 +489,7 @@ function openSnModal() {
                         <Button size="sm" @click="addRow"><Plus /> SN</Button>
                         <Button variant="outline" size="sm" @click="openSnModal"><PackagePlus /> Ambil SN</Button>
                         <Button variant="outline" size="sm" :disabled="!selectedItemIds.length || downloading" @click="downloadSelected"><Download /> Unduh{{ selectedItemIds.length ? ` (${selectedItemIds.length})` : '' }}</Button>
+                        <Button variant="outline" size="sm" :disabled="!selectedItemIds.length" @click="printSelected"><Printer /> Print{{ selectedItemIds.length ? ` (${selectedItemIds.length})` : '' }}</Button>
                         <Button variant="outline" size="sm" :disabled="itemsRefreshing" title="Muat ulang daftar SN dari database" @click="reloadItems"><RefreshCw :class="itemsRefreshing ? 'animate-spin' : ''" /> Refresh</Button>
                         <Button variant="destructive" size="sm" :disabled="!rows.length" @click="deleteAllItems"><Trash2 /> Hapus Semua</Button>
                         <Input :model-value="snSearchBox" type="search" placeholder="Cari SN..." class="max-w-xs" @input="onSnSearchInput" />
@@ -507,6 +531,7 @@ function openSnModal() {
                         </template>
                         <template #actions="{ row }">
                             <div class="flex justify-end gap-1">
+                                <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Cetak kartu SN ini" :disabled="!row.id" @click="printRow(row)"><Printer /></Button>
                                 <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Unduh kartu SN ini" :disabled="!row.id" @click="downloadRow(row)"><FileDown /></Button>
                                 <Button variant="outline" size="sm" class="h-7 w-7 p-0" title="Hapus" @click="removeRow(row)"><Trash2 /></Button>
                             </div>
