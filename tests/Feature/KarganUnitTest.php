@@ -289,6 +289,56 @@ class KarganUnitTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_same_sn_allowed_across_different_products(): void
+    {
+        $productA = Product::create(['code' => 'PX-A', 'name' => 'Produk XA']);
+        $productB = Product::create(['code' => 'PX-B', 'name' => 'Produk XB']);
+        $unitA = KarganUnit::create(['product_id' => $productA->id, 'masa' => 1]);
+        $unitA->items()->create(['sn' => 'SN-SAMA']);
+        $unitA->items()->create(['sn' => 'SN-HANYA-A']);
+        $unitA->items()->create(['sn' => 'SN-KHUSUS-A']);
+
+        // Unit baru produk beda dengan SN sama → OK.
+        $this->postJson('/kargan-units', [
+            'product_id' => $productB->id,
+            'sns' => ['SN-SAMA'],
+        ])->assertOk();
+
+        // Bulk-add SN yang cuma ada di produk A ke unit produk B → ditambahkan.
+        $unitB2 = KarganUnit::create(['product_id' => $productB->id, 'masa' => 1]);
+        $this->postJson('/kargan-units/'.$unitB2->id.'/items', [
+            'sns' => ['SN-HANYA-A'],
+        ])->assertOk()->assertJsonPath('data.added', 1);
+
+        // Inline-edit ke SN yang dipakai produk lain → OK.
+        $item = $unitB2->items()->create(['sn' => 'SN-TEMP']);
+        $this->putJson('/kargan-units/'.$unitB2->id.'/items/'.$item->id, ['sn' => 'SN-KHUSUS-A'])
+            ->assertOk()
+            ->assertJsonPath('data.sn', 'SN-KHUSUS-A');
+    }
+
+    public function test_update_change_product_validates_against_new_product(): void
+    {
+        $productA = Product::create(['code' => 'PY-A', 'name' => 'Produk YA']);
+        $productB = Product::create(['code' => 'PY-B', 'name' => 'Produk YB']);
+        $productC = Product::create(['code' => 'PY-C', 'name' => 'Produk YC']);
+        $unitX = KarganUnit::create(['product_id' => $productA->id, 'masa' => 1]);
+        $unitX->items()->create(['sn' => 'SN-PINDAH']);
+        $unitY = KarganUnit::create(['product_id' => $productB->id, 'masa' => 1]);
+        $unitY->items()->create(['sn' => 'SN-PINDAH']);
+
+        // Pindah ke produk yang SN-nya sudah dipakai → 422 (tanpa kirim sns).
+        $this->putJson('/kargan-units/'.$unitX->id, [
+            'product_id' => $productB->id,
+        ])->assertStatus(422);
+
+        // Pindah ke produk yang SN-nya bebas → OK.
+        $this->putJson('/kargan-units/'.$unitX->id, [
+            'product_id' => $productC->id,
+        ])->assertOk();
+        $this->assertSame($productC->id, $unitX->fresh()->product_id);
+    }
+
     public function test_download_merges_one_page_per_sn_with_values(): void
     {
         $vendor = Vendor::create(['name' => 'Vendor B']);

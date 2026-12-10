@@ -93,7 +93,7 @@ class KarganUnitController extends Controller
     public function store(Request $request)
     {
         $data = $this->validate($request, $this->rules());
-        $this->assertSnsAvailable(null, $data['sns'] ?? []);
+        $this->assertSnsAvailable(null, $data['sns'] ?? [], (int) $data['product_id']);
 
         $unit = DB::transaction(function () use ($data) {
             $unit = KarganUnit::create([
@@ -159,7 +159,10 @@ class KarganUnitController extends Controller
             abort(404);
         }
         $data = $this->validate($request, $this->rules());
-        $this->assertSnsAvailable((int) $unit->id, $data['sns'] ?? []);
+        // Validasi set SN AKHIR terhadap produk TUJUAN (penting saat ganti
+        // produk tanpa kirim ulang sns — SN lama ikut pindah produk).
+        $finalSns = $data['sns'] ?? $unit->items()->pluck('sn')->all();
+        $this->assertSnsAvailable((int) $unit->id, $finalSns, (int) $data['product_id']);
 
         DB::transaction(function () use ($unit, $data) {
             $unit->update([
@@ -273,7 +276,7 @@ class KarganUnitController extends Controller
 
         $sns = collect($data['sns'])->map(fn ($sn) => trim((string) $sn))->filter()->unique()->values();
         $existing = $unit->items()->pluck('sn')->all();
-        $taken = $this->takenSns((int) $unit->id, $sns->all());
+        $taken = $this->takenSns((int) $unit->id, $sns->all(), (int) $unit->product_id);
         $takenSns = array_keys($taken);
         $fresh = $sns->reject(fn ($sn) => in_array($sn, $existing, true) || in_array($sn, $takenSns, true))->values();
         foreach ($fresh as $sn) {
@@ -345,9 +348,9 @@ class KarganUnitController extends Controller
         if ($unit->items()->where('sn', $sn)->whereKeyNot($item->id)->exists()) {
             throw ValidationException::withMessages(['sn' => ['SN sudah ada di unit ini.']]);
         }
-        $taken = $this->takenSns((int) $unit->id, [$sn]);
+        $taken = $this->takenSns((int) $unit->id, [$sn], (int) $unit->product_id);
         if (! empty($taken)) {
-            $owner = $taken[$sn] ?? 'unit lain';
+            $owner = $taken[$sn] ?? 'unit lain (produk yang sama)';
             throw ValidationException::withMessages(['sn' => ["SN sudah dipakai {$owner}."]]);
         }
         $item->update(['sn' => $sn]);
@@ -517,17 +520,21 @@ class KarganUnitController extends Controller
     }
 
     /**
-     * SN yang sudah dipakai unit LAIN (sn => label unit pemilik).
+     * SN yang sudah dipakai unit LAIN dengan PRODUK YANG SAMA
+     * (sn => label unit pemilik). SN kembar di produk BERBEDA diizinkan.
      * Dipakai untuk menolak dobel saat create/update, atau melewati
      * saat bulk-add.
      */
-    protected function takenSns(?int $exceptUnitId, array $sns): array
+    protected function takenSns(?int $exceptUnitId, array $sns, ?int $productId = null): array
     {
         $sns = collect($sns)->map(fn ($sn) => trim((string) $sn))->filter()->unique()->values()->all();
         if (empty($sns)) {
             return [];
         }
         $query = KarganUnitItem::query()->with(['unit:id,product_id', 'unit.product:id,code'])->whereIn('sn', $sns);
+        if ($productId) {
+            $query->whereHas('unit', fn ($q) => $q->where('product_id', $productId));
+        }
         if ($exceptUnitId) {
             $query->where('kargan_unit_id', '!=', $exceptUnitId);
         }
@@ -541,11 +548,12 @@ class KarganUnitController extends Controller
     }
 
     /**
-     * Tolak 422 bila ada SN yang sudah dipakai unit lain.
+     * Tolak 422 bila ada SN yang sudah dipakai unit lain
+     * dengan produk yang sama.
      */
-    protected function assertSnsAvailable(?int $exceptUnitId, ?array $sns): void
+    protected function assertSnsAvailable(?int $exceptUnitId, ?array $sns, ?int $productId = null): void
     {
-        $taken = $this->takenSns($exceptUnitId, (array) $sns);
+        $taken = $this->takenSns($exceptUnitId, (array) $sns, $productId);
         if (empty($taken)) {
             return;
         }
@@ -554,7 +562,7 @@ class KarganUnitController extends Controller
         $rest = $list->count() - 10;
         $more = $rest > 0 ? " dan {$rest} lainnya" : '';
         throw ValidationException::withMessages([
-            'sns' => ["SN sudah dipakai: {$shown}{$more}."],
+            'sns' => ["SN sudah dipakai di produk yang sama: {$shown}{$more}."],
         ]);
     }
 }
