@@ -23,6 +23,9 @@ const props = defineProps({
     sortable: { type: Boolean, default: false },
     clickable: { type: Boolean, default: false },
     showFooter: { type: Boolean, default: true },
+    // Tambahan class per baris: string statis atau fungsi (row) => class.
+    // Dipakai mis. untuk menandai status (belum print, dsb).
+    rowClass: { type: [Function, String, Array, Object], default: undefined },
 });
 
 const emit = defineEmits(['update:page', 'update:perPage', 'update:selected', 'sort', 'row-click']);
@@ -104,7 +107,7 @@ function onRowClick(row, e) {
                         </td>
                     </tr>
                     <template v-else-if="rows.length > 0">
-                        <tr v-for="row in rows" :key="row[rowKey] ?? row.id" class="border-b transition-colors last:border-0 hover:bg-slate-50" :class="clickable && 'cursor-pointer'" :title="clickable ? 'Klik untuk detail' : undefined" @click="clickable && onRowClick(row, $event)">
+                        <tr v-for="row in rows" :key="row[rowKey] ?? row.id" class="border-b transition-colors last:border-0 hover:bg-slate-50" :class="[clickable && 'cursor-pointer', typeof rowClass === 'function' ? rowClass(row) : rowClass]" :title="clickable ? 'Klik untuk detail' : undefined" @click="clickable && onRowClick(row, $event)">
                             <td v-if="selectable" class="px-3 py-2" @click.stop>
                                 <input
                                     type="checkbox"

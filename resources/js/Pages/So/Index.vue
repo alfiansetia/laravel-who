@@ -169,6 +169,7 @@ const cekTable = useClientTable(null, {
     searchKeys: ['name', 'origin', 'partner_id', 'ekspedisi_id', 'confirmation_date_so', 'state', 'note_to_wh', 'note_to_wh_so'],
 });
 const cekColumns = [
+    { key: 'aksi', label: 'Print', align: 'center' },
     { key: 'name', label: 'No DO', mono: true },
     { key: 'origin', label: 'No SO', mono: true },
     { key: 'partner_id', label: 'Customer' },
@@ -177,7 +178,6 @@ const cekColumns = [
     { key: 'state', label: 'Status', align: 'center' },
     { key: 'note_to_wh', label: 'Note WH DO' },
     { key: 'note_to_wh_so', label: 'Note WH SO' },
-    { key: 'aksi', label: 'Action', align: 'center' },
 ];
 const cekExportRows = computed(() => cekTable.filtered.value.map((row) => ({
     no_do: row.name ?? '',
@@ -240,6 +240,13 @@ function printCekSo(row) {
     }
     window.open(`/so/${soId}/print`, '_blank');
 }
+
+// Baris yang note WH SO-nya belum ada "PRINT OK" ditandai kuning.
+function cekRowClass(row) {
+    return isPrinted(row.note_to_wh_so) ? '' : 'bg-amber-50';
+}
+
+const cekBelumCount = computed(() => cekTable.filtered.value.filter((row) => !isPrinted(row.note_to_wh_so)).length);
 
 async function openDetail(row) {
     const seq = ++detailSeq;
@@ -331,7 +338,7 @@ query.fetch();
             @update:per-page="query.setPerPage"
             @row-click="openDetail"
         >
-            <template #cell-name="{ row }"><b>{{ row.name ?? '-' }}</b> <span v-if="sistemOf(row)" class="ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">{{ sistemOf(row) }}</span></template>
+            <template #cell-name="{ row }"><b>{{ row.name ?? '-' }}</b> <span v-if="sistemOf(row)" class="ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">{{ sistemOf(row) }}</span> <span v-if="isPrinted(row.note_to_wh)" class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Sudah PRINT OK">P OK</span></template>
             <template #cell-date_order="{ row }">{{ formatOdooDate(row.date_order) }}</template>
             <template #cell-partner_id="{ row }">{{ customerOf(row) }}</template>
             <template #cell-note_to_wh="{ row }">{{ truncate(row.note_to_wh, 40) }}</template>
@@ -403,6 +410,7 @@ query.fetch();
                 :total-pages="cekTable.totalPages.value"
                 :total="cekTable.total.value"
                 :per-page="cekTable.perPage.value"
+                :row-class="cekRowClass"
                 sortable
                 empty-title="Tidak ada DO Center di tanggal ini"
                 empty-message="Ubah tanggal confirmation."
@@ -411,7 +419,11 @@ query.fetch();
                 @sort="cekTable.toggleSort"
             >
                 <template #cell-name="{ row }"><b>{{ row.name ?? '-' }}</b></template>
-                <template #cell-origin="{ row }">{{ row.origin ?? '-' }}</template>
+                <template #cell-origin="{ row }">
+                    <span>{{ row.origin ?? '-' }}</span>
+                    <span v-if="isPrinted(row.note_to_wh_so)" class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">PRINT OK</span>
+                    <span v-else class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">BELUM PRINT</span>
+                </template>
                 <template #cell-partner_id="{ row }">{{ customerOf(row) }}</template>
                 <template #cell-ekspedisi_id="{ row }">{{ odooName(row.ekspedisi_id) }}</template>
                 <template #cell-confirmation_date_so="{ row }">{{ formatOdooDate(row.confirmation_date_so ?? row.x_studio_field_0rSR5) }}</template>
@@ -424,7 +436,7 @@ query.fetch();
                     </div>
                 </template>
             </DataTable>
-            <p class="mt-2 border-t pt-2 text-sm">Total {{ cekTotal }} DO Center pada {{ cekDate }}.</p>
+            <p class="mt-2 border-t pt-2 text-sm">Total {{ cekTotal }} DO Center pada {{ cekDate }}.<span v-if="cekBelumCount > 0" class="ml-1 font-semibold text-amber-700">{{ cekBelumCount }} belum PRINT OK.</span><span v-else class="ml-1 font-semibold text-emerald-700">Semua sudah PRINT OK.</span></p>
         </AppModal>
     </AppLayout>
 </template>
