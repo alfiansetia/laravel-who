@@ -83,6 +83,7 @@
 
         .rows td.sn {
             font-size: 11pt;
+            font-weight: bold;
         }
 
         .stamp-row {
