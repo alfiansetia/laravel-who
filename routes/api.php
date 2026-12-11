@@ -198,6 +198,14 @@ Route::middleware(['stateful', 'throttle:api'])->group(function () {
     Route::get('products/{product:code}/compare', [ProductController::class, 'compare'])
         ->name('api.products.compare');
 
+    Route::post('product-akl/check-izin-edar', [ProductController::class, 'aklCheckIzinEdar'])
+        ->name('api.products.akl.check');
+    Route::post('product-akl/apply', [ProductController::class, 'aklApply'])
+        ->name('api.products.akl.apply');
+
+    Route::post('product-sync/apply', [ProductController::class, 'apply'])
+        ->name('api.products.sync.apply');
+
     Route::post('product-sync', [ProductController::class, 'sync'])
         ->name('api.products.sync');
 

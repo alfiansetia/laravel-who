@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Copy, Download, FileArchive, Images, Info, Move, Printer, RefreshCw } from '@lucide/vue';
+import { BadgeCheck, Copy, Download, FileArchive, Images, Info, Move, Printer, RefreshCw, Save, Trash2, Upload } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -19,6 +19,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/axios';
 import { copyRows, copyText, downloadCsv } from '@/lib/export';
+import { getSheetMatrix, loadExcelWorkbook } from '@/lib/excel';
 import { flattenPackRows } from '@/lib/pack';
 import { odooName } from '@/lib/odoo';
 
@@ -155,21 +156,443 @@ function isExpired(date) {
 }
 
 async function syncProduct() {
+    await withBlock(async () => {
+        try {
+            const res = await api.post('/product-sync', {}, { block: true });
+            const payload = res.data?.data ?? {};
+            const changes = Array.isArray(payload.changes) ? payload.changes : [];
+            syncChanges.value = changes;
+            syncMissing.value = Array.isArray(payload.missing) ? payload.missing : [];
+            syncSummary.value = payload.summary ?? null;
+            if (syncChanges.value.length === 0 && syncMissing.value.length === 0) {
+                toast.info('Tidak ada perbedaan. Data sudah sinkron.');
+                return;
+            }
+            if (syncChanges.value.length === 0) {
+                toast.info('Tidak ada yang perlu diterapkan. Data sudah sinkron.');
+            }
+            syncSelected.value = syncChanges.value.map((c) => String(c.code));
+            syncPage.value = 1;
+            syncSearch.value = '';
+            syncPreviewOpen.value = true;
+        } catch (e) {
+            toast.error(e.response?.data?.message ?? 'Gagal menyinkron product.');
+        }
+    });
+}
+
+function selectAllSync() {
+    syncSelected.value = filteredSyncChanges.value.map((c) => String(c.code));
+}
+
+function clearSync() {
+    syncSelected.value = [];
+}
+
+async function applySync() {
+    if (syncSelected.value.length === 0) {
+        toast.warning('Pilih minimal 1 product untuk diterapkan.');
+        return;
+    }
     const ok = await confirm({
-        title: 'Sinkron product?',
-        message: 'Ambil ulang data product dari Odoo.',
-        confirmText: 'Ya, sinkron',
+        title: 'Terapkan sync?',
+        message: `Terapkan ${syncSelected.value.length} dari ${syncChanges.value.length} perubahan ke database?`,
+        confirmText: 'Ya, terapkan',
     });
     if (!ok) {
         return;
     }
+    syncApplying.value = true;
     await withBlock(async () => {
         try {
-            const res = await api.post('/product-sync', {}, { block: true });
-            toast.success(res.data?.message ?? 'Sinkron selesai.');
+            const res = await api.post('/product-sync/apply', { codes: syncSelected.value }, { block: true });
+            const applied = res.data?.data?.applied_count ?? syncSelected.value.length;
+            const skipped = res.data?.data?.skipped_count ?? 0;
+            toast.success(skipped > 0 ? `Diterapkan ${applied} product, ${skipped} dilewati (tidak ada di Odoo).` : `Berhasil menerapkan ${applied} product.`);
+            syncPreviewOpen.value = false;
             await table.fetch();
         } catch (e) {
-            toast.error(e.response?.data?.message ?? 'Gagal menyinkron product.');
+            toast.error(e.response?.data?.message ?? 'Gagal menerapkan sync.');
+        } finally {
+            syncApplying.value = false;
+        }
+    });
+}
+
+// State modal preview sync (human in the loop)
+const syncPreviewOpen = ref(false);
+const syncChanges = ref([]);
+const syncMissing = ref([]);
+const syncSummary = ref(null);
+const syncSelected = ref([]);
+const syncSearch = ref('');
+const syncPage = ref(1);
+const syncPerPage = ref(10);
+const syncApplying = ref(false);
+
+const syncColumns = [
+    { key: 'status', label: 'Status' },
+    { key: 'code', label: 'Kode', mono: true },
+    { key: 'name', label: 'Nama', wrap: true },
+    { key: 'akl', label: 'AKL', mono: true },
+    { key: 'akl_exp', label: 'AKL Exp', mono: true },
+    { key: 'desc', label: 'Deskripsi', wrap: true },
+];
+
+const syncTitle = computed(() => {
+    const s = syncSummary.value;
+    if (!s) {
+        return 'Konfirmasi Sync Product';
+    }
+    return `Konfirmasi Sync (${s.new ?? 0} baru, ${s.changed ?? 0} berubah)`;
+});
+
+const filteredSyncChanges = computed(() => {
+    const q = syncSearch.value.trim().toLowerCase();
+    if (!q) {
+        return syncChanges.value;
+    }
+    return syncChanges.value.filter((c) =>
+        String(c.code ?? '').toLowerCase().includes(q)
+        || String(c.new?.name ?? '').toLowerCase().includes(q),
+    );
+});
+
+const syncTotalPages = computed(() => Math.max(1, Math.ceil(filteredSyncChanges.value.length / syncPerPage.value)));
+
+const pagedSyncChanges = computed(() => {
+    const start = (syncPage.value - 1) * syncPerPage.value;
+    return filteredSyncChanges.value.slice(start, start + syncPerPage.value);
+});
+
+function isFieldChanged(row, field) {
+    if (row.status === 'new') {
+        return true;
+    }
+    return (row.changed_fields ?? []).includes(field);
+}
+
+function shortText(v, n = 80) {
+    if (v === null || v === undefined || v === '') {
+        return '-';
+    }
+    const s = String(v);
+    return s.length > n ? `${s.slice(0, n)}...` : s;
+}
+
+// AKL lokal: upload file -> cocokkan client-side vs tabel DB -> simpan yang dicentang.
+// Kolom file: code | desc | akl | akl_exp. Desc diabaikan (info saja), match by code.
+const aklOpen = ref(false);
+const aklFileRows = ref([]);
+const aklSkipped = ref([]);
+const aklSelected = ref([]);
+const aklSearch = ref('');
+const aklPage = ref(1);
+const aklPerPage = ref(10);
+const aklApplying = ref(false);
+const aklChecking = ref(false);
+const aklFileName = ref('');
+const aklFileInput = ref(null);
+const aklDragging = ref(false);
+
+const aklColumns = [
+    { key: 'status', label: 'Status' },
+    { key: 'code', label: 'Kode', mono: true },
+    { key: 'akl', label: 'AKL', mono: true },
+    { key: 'akl_exp', label: 'AKL Exp', mono: true },
+    { key: 'desc', label: 'Desc File', wrap: true },
+];
+
+const aklDbMap = computed(() => {
+    const map = new Map();
+    for (const r of table.allRows.value ?? []) {
+        if (r?.code) {
+            map.set(String(r.code), r);
+        }
+    }
+    return map;
+});
+
+function aklNorm(v) {
+    if (v === null || v === undefined || v === false) {
+        return null;
+    }
+    const s = String(v).trim();
+    return s === '' ? null : s;
+}
+
+function aklNormDate(v) {
+    if (v === null || v === undefined || v === false) {
+        return null;
+    }
+    if (v instanceof Date && !Number.isNaN(v.getTime())) {
+        const m = String(v.getMonth() + 1).padStart(2, '0');
+        const d = String(v.getDate()).padStart(2, '0');
+        return `${v.getFullYear()}-${m}-${d}`;
+    }
+    const s = String(v).trim();
+    if (!s) {
+        return null;
+    }
+    const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymd) {
+        return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    }
+    const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+    if (dmy) {
+        const dd = String(dmy[1]).padStart(2, '0');
+        const mm = String(dmy[2]).padStart(2, '0');
+        return `${dmy[3]}-${mm}-${dd}`;
+    }
+    return s;
+}
+
+const aklMatched = computed(() => aklFileRows.value.map((f) => {
+    const db = aklDbMap.value.get(String(f.code)) ?? null;
+    if (!db) {
+        return { ...f, status: 'not_found', changed_fields: [], db: null };
+    }
+    const changed = [];
+    if (aklNorm(db.akl) !== aklNorm(f.akl)) {
+        changed.push('akl');
+    }
+    if (aklNorm(db.akl_exp) !== aklNorm(f.akl_exp)) {
+        changed.push('akl_exp');
+    }
+    return { ...f, status: changed.length ? 'different' : 'same', changed_fields: changed, db: { code: db.code, name: db.name, akl: db.akl, akl_exp: db.akl_exp } };
+}));
+
+const aklSummary = computed(() => ({
+    total: aklMatched.value.length,
+    different: aklMatched.value.filter((r) => r.status === 'different').length,
+    same: aklMatched.value.filter((r) => r.status === 'same').length,
+    not_found: aklMatched.value.filter((r) => r.status === 'not_found').length,
+}));
+
+const aklTitle = computed(() => `Cocokkan AKL Lokal (${aklSummary.value.different ?? 0} beda)`);
+
+const filteredAkl = computed(() => {
+    const q = aklSearch.value.trim().toLowerCase();
+    if (!q) {
+        return aklMatched.value;
+    }
+    return aklMatched.value.filter((r) =>
+        String(r.code ?? '').toLowerCase().includes(q)
+        || String(r.akl ?? '').toLowerCase().includes(q),
+    );
+});
+
+const aklTotalPages = computed(() => Math.max(1, Math.ceil(filteredAkl.value.length / aklPerPage.value)));
+
+const pagedAkl = computed(() => {
+    const start = (aklPage.value - 1) * aklPerPage.value;
+    return filteredAkl.value.slice(start, start + aklPerPage.value);
+});
+
+function aklDownloadTemplate() {
+    downloadCsv('template_akl', [
+        { code: 'BRG001', desc: 'Contoh barang', akl: 'AKL 12345678', akl_exp: '2027-12-31' },
+        { code: 'BRG002', desc: 'Contoh barang 2', akl: '', akl_exp: '' },
+    ], ['code', 'desc', 'akl', 'akl_exp']);
+}
+
+function aklParseMatrix(matrix) {
+    const map = new Map();
+    const bad = [];
+    matrix.forEach((r, idx) => {
+        const cells = Array.isArray(r) ? r : [];
+        const c0 = String(cells[0] ?? '').trim();
+        if (idx === 0 && /kode|code/i.test(c0)) {
+            return;
+        }
+        if (cells.every((v) => v === null || v === undefined || String(v).trim() === '')) {
+            return;
+        }
+        const code = String(cells[0] ?? '').trim();
+        if (!code) {
+            bad.push(`Baris ${idx + 1}: kode wajib diisi.`);
+            return;
+        }
+        map.set(code, {
+            code,
+            desc: cells[1] === null || cells[1] === undefined ? null : String(cells[1]).trim() || null,
+            akl: cells[2] === null || cells[2] === undefined ? null : String(cells[2]).trim() || null,
+            akl_exp: aklNormDate(cells[3] ?? null),
+        });
+    });
+    return { out: [...map.values()], bad };
+}
+
+async function aklParseFile(file) {
+    await withBlock(async () => {
+        try {
+            const lower = file.name.toLowerCase();
+            let matrix = [];
+            if (lower.endsWith('.xlsx')) {
+                const buf = await file.arrayBuffer();
+                const wb = await loadExcelWorkbook(buf);
+                matrix = await getSheetMatrix(wb, 0);
+            } else if (lower.endsWith('.csv') || lower.endsWith('.txt')) {
+                const text = await file.text();
+                if (!text.trim()) {
+                    toast.error('File kosong: tidak ada data untuk dicocokkan.');
+                    return;
+                }
+                matrix = text.split(/\r?\n/).map((line) => line.split(/[\t;,]/));
+            } else {
+                toast.error('Format tidak didukung. Pakai .xlsx atau .csv.');
+                return;
+            }
+            if (!matrix.length) {
+                toast.error('File kosong: tidak ada data untuk dicocokkan.');
+                return;
+            }
+            const { out, bad } = aklParseMatrix(matrix);
+            aklFileRows.value = out;
+            aklSkipped.value = bad;
+            aklSelected.value = aklMatched.value.filter((r) => r.status === 'different' && (r.akl != null || r.akl_exp != null)).map((r) => String(r.code));
+            aklPage.value = 1;
+            aklSearch.value = '';
+            if (!out.length) {
+                toast.error(`Tidak ada data valid. ${bad.length} baris dilewati.`);
+            } else if (bad.length) {
+                toast.warning(`${out.length} baris dimuat, ${bad.length} dilewati.`);
+            } else {
+                toast.success(`${out.length} baris dimuat dari file.`);
+            }
+        } catch {
+            toast.error('Gagal membaca file. Pakai .xlsx / .csv.');
+        }
+    });
+}
+
+function aklPickFile(file) {
+    if (!file) {
+        return;
+    }
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.xlsx') && !lower.endsWith('.csv') && !lower.endsWith('.txt')) {
+        toast.error('Format tidak didukung. Pakai .xlsx atau .csv.');
+        return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+        toast.error('Ukuran file maksimal 10MB.');
+        return;
+    }
+    aklFileName.value = file.name;
+    aklParseFile(file);
+}
+
+function aklSelectDifferent() {
+    aklSelected.value = aklMatched.value.filter((r) => r.status === 'different' && (r.akl != null || r.akl_exp != null)).map((r) => String(r.code));
+}
+
+function aklRemoveRow(row) {
+    const code = String(row?.code ?? '');
+    aklFileRows.value = aklFileRows.value.filter((r) => String(r.code) !== code);
+    aklSelected.value = aklSelected.value.filter((c) => String(c) !== code);
+}
+
+function aklClear() {
+    aklFileRows.value = [];
+    aklSkipped.value = [];
+    aklSelected.value = [];
+    aklFileName.value = '';
+    aklSearch.value = '';
+    aklPage.value = 1;
+    if (aklFileInput.value) {
+        aklFileInput.value.value = '';
+    }
+}
+
+async function aklCheckIzinEdar() {
+    if (!aklFileRows.value.length) {
+        toast.warning('Upload file dulu sebelum cek ke Izin Edar.');
+        return;
+    }
+    aklChecking.value = true;
+    await withBlock(async () => {
+        try {
+            const res = await api.post('/product-akl/check-izin-edar', {
+                items: aklFileRows.value.map((r) => ({ code: r.code, akl: r.akl, akl_exp: r.akl_exp })),
+            }, { block: true });
+            const results = res.data?.data?.results ?? [];
+            const byCode = new Map(results.map((r) => [String(r.code), r]));
+            let newer = 0;
+            let same = 0;
+            let older = 0;
+            let missing = 0;
+            const newlySelected = new Set(aklSelected.value.map(String));
+            aklFileRows.value = aklFileRows.value.map((f) => {
+                const r = byCode.get(String(f.code));
+                if (!r) {
+                    return f;
+                }
+                const out = { ...f, izin_exp: r.izin_exp_max ?? null, izin_newer: !!r.should_update, izin_state: 'none' };
+                if (r.izin_exp_max == null) {
+                    missing++;
+                    return out;
+                }
+                if (r.should_update) {
+                    newer++;
+                    out.izin_state = 'newer';
+                    out.akl_exp = r.izin_exp_max;
+                    // Jangan biarkan apply mengosongkan AKL: isi dari nomor yang dipakai lookup.
+                    if ((out.akl == null || out.akl === '') && r.akl_used) {
+                        out.akl = r.akl_used;
+                    }
+                    if (out.akl != null || out.akl_exp != null) {
+                        newlySelected.add(String(f.code));
+                    }
+                } else if ((r.file_exp ?? null) === r.izin_exp_max) {
+                    same++;
+                    out.izin_state = 'same';
+                } else {
+                    older++;
+                    out.izin_state = 'older';
+                }
+                return out;
+            });
+            aklSelected.value = [...newlySelected];
+            toast.success(`${newer} exp diperbarui ke yang terbaru dari Izin Edar, ${same} sudah sama, ${older} dibiarkan (izin lebih lama), ${missing} tidak ketemu.`);
+        } catch (e) {
+            toast.error(e.response?.data?.message ?? 'Gagal cek ke Izin Edar.');
+        } finally {
+            aklChecking.value = false;
+        }
+    });
+}
+
+async function aklApplySelected() {
+    const targets = aklMatched.value.filter((r) => r.status === 'different' && aklSelected.value.map(String).includes(String(r.code)));
+    if (!targets.length) {
+        toast.warning('Pilih minimal 1 baris yang beda untuk diterapkan.');
+        return;
+    }
+    const ok = await confirm({
+        title: 'Terapkan AKL?',
+        message: `Update AKL + AKL Exp untuk ${targets.length} product dari file lokal? Desc diabaikan.`,
+        confirmText: 'Ya, terapkan',
+    });
+    if (!ok) {
+        return;
+    }
+    aklApplying.value = true;
+    await withBlock(async () => {
+        try {
+            const res = await api.post('/product-akl/apply', {
+                items: targets.map((r) => ({ code: r.code, akl: r.akl, akl_exp: r.akl_exp })),
+            }, { block: true });
+            const applied = res.data?.data?.applied_count ?? targets.length;
+            const skipped = res.data?.data?.skipped_count ?? 0;
+            toast.success(skipped > 0 ? `Diterapkan ${applied} product, ${skipped} dilewati (kode tidak ada).` : `Berhasil menerapkan ${applied} product.`);
+            aklOpen.value = false;
+            aklClear();
+            await table.fetch();
+        } catch (e) {
+            toast.error(e.response?.data?.message ?? 'Gagal menerapkan AKL.');
+        } finally {
+            aklApplying.value = false;
         }
     });
 }
@@ -311,6 +734,7 @@ load();
             <template #actions>
                 <Button variant="outline" size="sm" @click="copyRows(mainExportRows, ['code', 'name', 'akl', 'akl_exp', 'pltbb', 'images', 'pl', 'sop'], 'product')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" @click="downloadCsv('product', mainExportRows, ['code', 'name', 'akl', 'akl_exp', 'pltbb', 'images', 'pl', 'sop'])"><Download /> CSV</Button>
+                <Button variant="outline" size="sm" @click="aklOpen = true"><Upload /> AKL Lokal</Button>
                 <Button variant="destructive" size="sm" @click="syncProduct"><RefreshCw /> Sync</Button>
             </template>
         </PageHeader>
@@ -492,6 +916,165 @@ load();
                     <Textarea :model-value="`Total ${moveTable.filtered.value.length} move`" rows="2" readonly />
                 </FormField>
             </div>
+        </AppModal>
+
+        <AppModal v-model:open="syncPreviewOpen" :title="syncTitle" size="2xl" persistent>
+            <div class="space-y-3">
+                <div v-if="syncSummary" class="flex flex-wrap gap-2 text-xs">
+                    <span class="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">Baru: {{ syncSummary.new ?? 0 }}</span>
+                    <span class="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700">Berubah: {{ syncSummary.changed ?? 0 }}</span>
+                    <span class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-500">Sama: {{ syncSummary.unchanged ?? 0 }}</span>
+                    <span class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-500">Hilang di Odoo: {{ syncSummary.missing_in_odoo ?? 0 }}</span>
+                    <span class="inline-flex items-center rounded-md border border-slate-900 bg-slate-900 px-2 py-0.5 text-white">Dipilih: {{ syncSelected.length }} / {{ syncChanges.length }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Input v-model="syncSearch" type="search" placeholder="Cari kode / nama..." class="max-w-xs" @update:model-value="syncPage = 1" />
+                    <Button variant="outline" size="sm" @click="selectAllSync">Pilih semua</Button>
+                    <Button variant="outline" size="sm" @click="clearSync">Hapus pilihan</Button>
+                </div>
+                <DataTable
+                    :columns="syncColumns"
+                    :rows="pagedSyncChanges"
+                    :selected="syncSelected"
+                    row-key="code"
+                    selectable
+                    :page="syncPage"
+                    :total-pages="syncTotalPages"
+                    :total="filteredSyncChanges.length"
+                    :per-page="syncPerPage"
+                    empty-title="Tidak ada perbedaan"
+                    empty-message="Data product sudah sinkron dengan Odoo."
+                    @update:page="syncPage = $event"
+                    @update:per-page="syncPerPage = Number($event); syncPage = 1"
+                    @update:selected="syncSelected = $event"
+                >
+                    <template #cell-status="{ row }">
+                        <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs" :class="row.status === 'new' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'">{{ row.status === 'new' ? 'Baru' : 'Berubah' }}</span>
+                        <span v-if="(row.changed_fields ?? []).length" class="mt-1 block max-w-40 whitespace-normal text-[11px] text-slate-500">{{ (row.changed_fields ?? []).join(', ') }}</span>
+                    </template>
+                    <template #cell-code="{ row }"><b>{{ row.code }}</b></template>
+                    <template #cell-name="{ row }">
+                        <div v-if="row.status === 'new'" class="whitespace-normal break-words font-medium text-emerald-700">{{ shortText(row.new?.name) }}</div>
+                        <div v-else class="whitespace-normal break-words">
+                            <span v-if="isFieldChanged(row, 'name')" class="block"><span class="text-slate-400 line-through">{{ shortText(row.old?.name) }}</span><span class="mx-1 text-slate-400">→</span><b>{{ shortText(row.new?.name) }}</b></span>
+                            <span v-else class="text-slate-500">{{ shortText(row.new?.name) }}</span>
+                        </div>
+                    </template>
+                    <template #cell-akl="{ row }">
+                        <div v-if="row.status === 'new'" class="font-medium text-emerald-700">{{ shortText(row.new?.akl, 30) }}</div>
+                        <div v-else>
+                            <span v-if="isFieldChanged(row, 'akl')" class="block"><span class="text-slate-400 line-through">{{ shortText(row.old?.akl, 30) }}</span><span class="mx-1 text-slate-400">→</span><b>{{ shortText(row.new?.akl, 30) }}</b></span>
+                            <span v-else class="text-slate-500">{{ shortText(row.new?.akl, 30) }}</span>
+                        </div>
+                    </template>
+                    <template #cell-akl_exp="{ row }">
+                        <div v-if="row.status === 'new'" class="font-medium text-emerald-700">{{ row.new?.akl_exp ?? '-' }}</div>
+                        <div v-else>
+                            <span v-if="isFieldChanged(row, 'akl_exp')" class="block"><span class="text-slate-400 line-through">{{ row.old?.akl_exp ?? '-' }}</span><span class="mx-1 text-slate-400">→</span><b>{{ row.new?.akl_exp ?? '-' }}</b></span>
+                            <span v-else class="text-slate-500">{{ row.new?.akl_exp ?? '-' }}</span>
+                        </div>
+                    </template>
+                    <template #cell-desc="{ row }">
+                        <div v-if="row.status === 'new'" class="whitespace-normal break-words text-emerald-700" :title="row.new?.desc ?? ''">{{ shortText(row.new?.desc) }}</div>
+                        <div v-else class="whitespace-normal break-words" :title="isFieldChanged(row, 'desc') ? `DB: ${row.old?.desc ?? '-'}\nOdoo: ${row.new?.desc ?? '-'}` : (row.new?.desc ?? '')">
+                            <span v-if="isFieldChanged(row, 'desc')" class="block"><span class="text-slate-400 line-through">{{ shortText(row.old?.desc) }}</span><span class="mx-1 text-slate-400">→</span><b>{{ shortText(row.new?.desc) }}</b></span>
+                            <span v-else class="text-slate-500">{{ shortText(row.new?.desc) }}</span>
+                        </div>
+                    </template>
+                </DataTable>
+                <div v-if="syncMissing.length" class="rounded-lg border border-dashed p-3">
+                    <p class="mb-2 text-xs text-slate-500">Ada di DB tapi tidak ada di Odoo (info saja, tidak diubah): {{ syncMissing.length }}</p>
+                    <ul class="max-h-28 space-y-1 overflow-y-auto text-xs">
+                        <li v-for="m in syncMissing.slice(0, 20)" :key="m.code" class="font-mono">{{ m.code }} — {{ m.name ?? '-' }}</li>
+                    </ul>
+                    <p v-if="syncMissing.length > 20" class="mt-1 text-xs text-slate-400">+ {{ syncMissing.length - 20 }} lainnya</p>
+                </div>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="syncPreviewOpen = false">Batal</Button>
+                <Button :disabled="syncSelected.length === 0 || syncApplying" @click="applySync"><Save /> Terapkan ({{ syncSelected.length }})</Button>
+            </template>
+        </AppModal>
+
+        <AppModal v-model:open="aklOpen" :title="aklTitle" size="2xl" persistent>
+            <div class="space-y-3">
+                <div class="flex flex-wrap gap-2 text-xs">
+                    <span class="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700">Beda: {{ aklSummary.different }}</span>
+                    <span class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-500">Sama: {{ aklSummary.same }}</span>
+                    <span class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-500">Tidak ada di DB: {{ aklSummary.not_found }}</span>
+                    <span class="inline-flex items-center rounded-md border border-slate-900 bg-slate-900 px-2 py-0.5 text-white">Dipilih: {{ aklSelected.length }} / {{ aklMatched.length }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" @click="aklDownloadTemplate"><Download /> Template</Button>
+                    <Button variant="outline" size="sm" @click="aklFileInput?.click()"><Upload /> {{ aklFileName || 'Pilih file' }}</Button>
+                    <input ref="aklFileInput" type="file" accept=".xlsx,.csv,.txt" class="hidden" @change="(e) => { aklPickFile(e.target.files?.[0]); e.target.value = ''; }" />
+                    <Button variant="outline" size="sm" :disabled="!aklFileRows.length" @click="aklClear"><Trash2 /> Bersihkan tabel</Button>
+                    <span class="text-xs text-muted-foreground">Kolom: code | desc | akl | akl_exp • .xlsx/.csv maks 10MB • desc diabaikan</span>
+                </div>
+                <div
+                    role="button"
+                    tabindex="0"
+                    class="flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed p-4 text-center"
+                    :class="aklDragging ? 'border-primary bg-primary/5' : 'border-input hover:border-primary'"
+                    @click="aklFileInput?.click()"
+                    @keydown.enter="aklFileInput?.click()"
+                    @dragover.prevent="aklDragging = true"
+                    @dragleave="aklDragging = false"
+                    @drop.prevent="(e) => { aklDragging = false; aklPickFile(e.dataTransfer?.files?.[0]); }"
+                >
+                    <Upload class="size-5 text-muted-foreground" />
+                    <p class="text-xs">Tarik file ke sini atau klik untuk pilih</p>
+                </div>
+                <p v-if="aklSkipped.length" class="text-xs text-amber-600">{{ aklSkipped.length }} baris dilewati: {{ aklSkipped.slice(0, 3).join(' ') }}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Input v-model="aklSearch" type="search" placeholder="Cari kode / AKL..." class="max-w-xs" @update:model-value="aklPage = 1" />
+                    <Button variant="outline" size="sm" @click="aklSelectDifferent">Pilih yang beda</Button>
+                    <Button variant="outline" size="sm" @click="aklSelected = []">Hapus pilihan</Button>
+                    <Button variant="outline" size="sm" :disabled="!aklFileRows.length || aklChecking" @click="aklCheckIzinEdar"><BadgeCheck /> Cek Exp Izin Edar</Button>
+                </div>
+                <DataTable
+                    :columns="aklColumns"
+                    :rows="pagedAkl"
+                    :selected="aklSelected"
+                    row-key="code"
+                    selectable
+                    :page="aklPage"
+                    :total-pages="aklTotalPages"
+                    :total="filteredAkl.length"
+                    :per-page="aklPerPage"
+                    empty-title="Belum ada file"
+                    empty-message="Pilih file .xlsx/.csv dengan kolom code, desc, akl, akl_exp."
+                    @update:page="aklPage = $event"
+                    @update:per-page="aklPerPage = Number($event); aklPage = 1"
+                    @update:selected="aklSelected = $event"
+                >
+                    <template #cell-status="{ row }">
+                        <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs" :class="row.status === 'different' ? 'border-amber-200 bg-amber-50 text-amber-700' : row.status === 'same' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-500'">{{ row.status === 'different' ? 'Beda' : row.status === 'same' ? 'Sama' : 'Tidak ada' }}</span>
+                        <span v-if="(row.changed_fields ?? []).length" class="mt-1 block text-[11px] text-slate-500">{{ (row.changed_fields ?? []).join(', ') }}</span>
+                    </template>
+                    <template #cell-code="{ row }"><b>{{ row.code }}</b></template>
+                    <template #cell-akl="{ row }">
+                        <span v-if="row.status === 'not_found'" class="text-slate-500">{{ row.akl ?? '-' }}</span>
+                        <span v-else-if="(row.changed_fields ?? []).includes('akl')" class="block"><span class="text-slate-400 line-through">{{ row.db?.akl ?? '-' }}</span><span class="mx-1 text-slate-400">→</span><b>{{ row.akl ?? '-' }}</b></span>
+                        <span v-else class="text-slate-500">{{ row.akl ?? '-' }}</span>
+                    </template>
+                    <template #cell-akl_exp="{ row }">
+                        <span v-if="row.status === 'not_found'" class="text-slate-500">{{ row.akl_exp ?? '-' }}</span>
+                        <span v-else-if="(row.changed_fields ?? []).includes('akl_exp')" class="block"><span class="text-slate-400 line-through">{{ row.db?.akl_exp ?? '-' }}</span><span class="mx-1 text-slate-400">→</span><b>{{ row.akl_exp ?? '-' }}</b></span>
+                        <span v-else class="text-slate-500">{{ row.akl_exp ?? '-' }}</span>
+                        <span v-if="row.izin_exp" class="mt-1 block text-[11px]" :class="row.izin_state === 'older' ? 'text-slate-400' : 'text-emerald-600'">Izin: {{ row.izin_exp }}{{ row.izin_state === 'newer' ? ' (dipakai)' : row.izin_state === 'same' ? ' (sama)' : ' (lebih lama)' }}</span>
+                    </template>
+                    <template #cell-desc="{ row }"><span class="text-slate-500" :title="row.desc ?? ''">{{ shortText(row.desc, 60) }}</span></template>
+                    <template #actions="{ row }">
+                        <Button variant="ghost" size="sm" title="Hapus baris ini" @click="aklRemoveRow(row)"><Trash2 /></Button>
+                    </template>
+                </DataTable>
+                <p class="text-xs text-muted-foreground">Cocok by code vs data tabel ini ({{ aklDbMap.size }} product dimuat). Yang disimpan hanya AKL + AKL Exp untuk kode yang ada di DB. Tombol Cek Exp Izin Edar mengisi exp terbaru dari tabel izin edar (nomor = AKL) — hanya bila lebih baru, yang lebih lama dibiarkan.</p>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="aklOpen = false">Batal</Button>
+                <Button :disabled="aklSelected.length === 0 || aklApplying" @click="aklApplySelected"><Save /> Terapkan ({{ aklSelected.length }})</Button>
+            </template>
         </AppModal>
     </AppLayout>
 </template>
