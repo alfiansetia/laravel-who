@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowLeft, Download, Eraser, FileDown, PackagePlus, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { ArrowLeft, Copy, Download, Eraser, FileDown, PackagePlus, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
 import FormField from '@/components/FormField.vue';
@@ -388,6 +388,32 @@ function printCurrent() {
     }
 }
 
+const duplicating = ref(false);
+async function duplicateHeader() {
+    if (!isEdit.value || duplicating.value) {
+        return;
+    }
+    const ok = await confirm({ title: 'Duplikasi unit?', message: 'Header (vendor/product/masa) diduplikasi tanpa SN.', confirmText: 'Ya, duplikasi' });
+    if (!ok) {
+        return;
+    }
+    duplicating.value = true;
+    await withBlock(async () => {
+        try {
+            const res = await web.post(`/kargan-units/${props.record.id}/duplicate`, {}, { block: true });
+            const created = res.data?.data ?? res.data;
+            toast.success(res.data?.message ?? 'Kargan unit diduplikasi (tanpa SN).');
+            if (created?.id) {
+                router.visit(`/kargan-units/${created.id}/edit`);
+            }
+        } catch (e) {
+            toast.error(e.response?.data?.message ?? 'Gagal menduplikasi unit.');
+        } finally {
+            duplicating.value = false;
+        }
+    });
+}
+
 function printRow(row) {
     if (!row?.id) {
         toast.warning('Baris ini belum tersimpan, tidak bisa dicetak.');
@@ -459,6 +485,7 @@ function openSnModal() {
                 <Button variant="outline" size="sm" @click="goBack"><ArrowLeft /> Kembali</Button>
                 <Button v-if="isEdit" variant="outline" size="sm" @click="downloadCurrent"><Download /> Unduh Semua</Button>
                 <Button v-if="isEdit" variant="outline" size="sm" @click="printCurrent"><Printer /> Print</Button>
+                <Button v-if="isEdit" variant="outline" size="sm" :disabled="duplicating" @click="duplicateHeader"><Copy /> Duplikat</Button>
                 <Button size="sm" @click="save"><Save /> Simpan</Button>
             </template>
         </PageHeader>

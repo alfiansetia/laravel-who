@@ -198,6 +198,22 @@ class KarganUnitController extends Controller
         return redirect()->back()->with('success', 'Kargan unit dihapus.');
     }
 
+    /**
+     * Duplikasi header unit saja (vendor/product/masa) tanpa items,
+     * agar SN tetap unik per unit.
+     */
+    public function duplicate(Request $request, KarganUnit $karganUnit)
+    {
+        $data = $karganUnit->replicate();
+        $data->save();
+
+        if ($request->wantsJson()) {
+            return $this->sendResponse($data->load(['vendor', 'product']), 'Kargan unit diduplikasi (tanpa SN).');
+        }
+
+        return redirect()->route('kargan_units.edit', $data)->with('success', 'Kargan unit diduplikasi (tanpa SN).');
+    }
+
     public function destroy_batch(Request $request)
     {
         $this->validate($request, [

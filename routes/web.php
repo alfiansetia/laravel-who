@@ -263,6 +263,8 @@ Route::match(['get', 'post'], 'kargan-units/{karganUnit}/download', [KarganUnitC
     ->name('kargan_units.download');
 Route::get('kargan-units/{karganUnit}/print', [KarganUnitController::class, 'print'])
     ->name('kargan_units.print');
+Route::post('kargan-units/{karganUnit}/duplicate', [KarganUnitController::class, 'duplicate'])
+    ->name('kargan_units.duplicate');
 Route::post('kargan-units/{karganUnit}/items', [KarganUnitController::class, 'store_items'])
     ->name('kargan_units.items.store');
 Route::delete('kargan-units/{karganUnit}/items', [KarganUnitController::class, 'destroy_items'])
