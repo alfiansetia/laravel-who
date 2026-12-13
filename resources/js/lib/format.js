@@ -92,3 +92,33 @@ export function formatFileSize(bytes) {
     const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
     return `${(n / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
+
+/**
+ * Parse angka dari input yang bisa berisi format Indonesia
+ * ("6.500.000", "1.234,5") maupun angka polos (6500000, 11, "10.5").
+ * WAJIB dipakai untuk field yang diformat id-ID saat blur, karena
+ * parseFloat("6.500.000") hanya membaca 6.5.
+ */
+export function parseNumID(value, fallback = 0) {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : fallback;
+    }
+    let s = String(value ?? '').trim().replace(/[^0-9.,-]/g, '');
+    if (s === '' || s === '-') {
+        return fallback;
+    }
+    if (s.includes(',')) {
+        // Format Indonesia: titik = ribuan, koma = desimal.
+        s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+        // Tanpa koma: titik ganda = pemisah ribuan ("6.500.000").
+        // Titik tunggal + tepat 3 digit di belakang = ribuan ("6.500"),
+        // sisanya desimal ala input number ("10.5").
+        const parts = s.split('.');
+        if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) {
+            s = parts.join('');
+        }
+    }
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? n : fallback;
+}
