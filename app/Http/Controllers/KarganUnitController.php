@@ -438,17 +438,23 @@ class KarganUnitController extends Controller
         $vendor = $karganUnit->vendor->name ?? '-';
         $product = $karganUnit->product ? '['.$karganUnit->product->code.'] '.$karganUnit->product->name : '-';
 
-        $suffix = $items->count() === 1 ? '-'.preg_replace('/[^A-Za-z0-9]+/', '-', (string) $items->first()->sn) : '-'.$items->count().'sn';
+        $rawCode = $karganUnit->product->code ?? ('kargan-unit-'.$karganUnit->id);
+        $safeCode = trim(preg_replace('/[^A-Za-z0-9.\-]+/', '-', (string) $rawCode), '-');
+        if ($safeCode === '') {
+            $safeCode = 'kargan-unit-'.$karganUnit->id;
+        }
+        $date = $karganUnit->created_at ? $karganUnit->created_at->format('d_m_Y') : now()->format('d_m_Y');
+        $downloadName = $safeCode.'_'.$date.'.docx';
+
         $path = $this->buildMergedDocx(
             $karganUnit->id,
             $vendor,
             $product,
             $items->map(fn ($item) => (string) $item->sn)->all(),
-            $karganUnit->masaLabel(),
-            $suffix
+            $karganUnit->masaLabel()
         );
 
-        return response()->download($path)->deleteFileAfterSend();
+        return response()->download($path, $downloadName)->deleteFileAfterSend();
     }
 
     /**
@@ -495,7 +501,7 @@ class KarganUnitController extends Controller
      * vendor/product/masa sama untuk semua halaman, hanya SN yang beda —
      * jadi di-escape sekali di depan, lalu per SN tinggal str_replace.
      */
-    protected function buildMergedDocx(int $unitId, string $vendor, string $product, array $sns, string $masa, string $suffix): string
+    protected function buildMergedDocx(int $unitId, string $vendor, string $product, array $sns, string $masa): string
     {
         $zip = new ZipArchive;
         $zip->open(public_path('master/template_kargan_a6.docx'));
@@ -535,7 +541,7 @@ class KarganUnitController extends Controller
             );
         }
 
-        $name = 'kargan-unit-'.$unitId.$suffix.'-'.now()->format('Ymd-His').'.docx';
+        $name = 'kargan-unit-'.$unitId.'-'.uniqid().'.docx';
         $path = storage_path('app/'.$name);
         $out = new ZipArchive;
         $out->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
