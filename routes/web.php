@@ -340,6 +340,8 @@ Route::post('apars/{apar}/duplicate', [AparController::class, 'duplicate'])
     ->name('apars.duplicate');
 Route::get('apars/stats', [AparController::class, 'stats'])
     ->name('apars.stats');
+Route::get('apars/grouped', [AparController::class, 'grouped'])
+    ->name('apars.grouped');
 Route::get('apars/{apar}/print', [AparController::class, 'print'])
     ->name('apars.print');
 Route::get('apars/export-excel', [AparController::class, 'exportExcel'])

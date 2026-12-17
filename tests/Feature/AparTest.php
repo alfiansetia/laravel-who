@@ -546,4 +546,51 @@ class AparTest extends TestCase
             ->assertJsonPath('data.expiring_soon', 0)
             ->assertJsonCount(0, 'data.areas');
     }
+
+    public function test_grouped_json_returns_all_sorted_by_area_then_jadwal(): void
+    {
+        $kantorLate = Apar::create($this->payload([
+            'area' => 'Kantor',
+            'jadwal' => '2026-06-01',
+            'masa' => 6,
+        ]));
+        $gudangLate = Apar::create($this->payload([
+            'area' => 'Gudang',
+            'jadwal' => '2026-03-01',
+            'masa' => 12,
+        ]));
+        $gudangEarly = Apar::create($this->payload([
+            'area' => 'Gudang',
+            'jadwal' => '2026-01-01',
+            'masa' => 2,
+        ]));
+
+        // Tanpa paging: semua record hasil filter, urut area lalu jadwal.
+        $this->getJson(route('apars.grouped'))
+            ->assertOk()
+            ->assertJsonPath('total', 3)
+            ->assertJsonPath('data.0.id', $gudangEarly->id)
+            ->assertJsonPath('data.0.expired', '2026-03-01')
+            ->assertJsonPath('data.1.id', $gudangLate->id)
+            ->assertJsonPath('data.1.area', 'Gudang')
+            ->assertJsonPath('data.2.id', $kantorLate->id)
+            ->assertJsonPath('data.2.area', 'Kantor');
+    }
+
+    public function test_grouped_json_supports_search(): void
+    {
+        Apar::create($this->payload(['area' => 'Gudang A', 'jenis' => 'Powder', 'desc' => 'Dekat pintu']));
+        Apar::create($this->payload(['area' => 'Kantor', 'jenis' => 'CO2', 'desc' => 'Ruang server']));
+
+        $this->getJson(route('apars.grouped', ['search' => 'CO2']))
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.area', 'Kantor')
+            ->assertJsonPath('data.0.jenis', 'CO2');
+
+        $this->getJson(route('apars.grouped', ['search' => 'tidakada']))
+            ->assertOk()
+            ->assertJsonPath('total', 0)
+            ->assertJsonCount(0, 'data');
+    }
 }

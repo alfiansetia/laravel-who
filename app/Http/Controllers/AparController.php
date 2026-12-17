@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Apar;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,16 +36,10 @@ class AparController extends Controller
             $perPage = min((int) $request->input('per_page', 25), 200);
             $page = max((int) $request->input('page', 1), 1);
 
-            $query = Apar::query();
-
-            if ($request->filled('search')) {
-                $keyword = $request->string('search')->toString();
-                $query->where(function ($q) use ($keyword) {
-                    $q->where('area', 'like', "%{$keyword}%")
-                        ->orWhere('jenis', 'like', "%{$keyword}%")
-                        ->orWhere('desc', 'like', "%{$keyword}%");
-                });
-            }
+            $query = $this->applySearch(
+                Apar::query(),
+                $request->filled('search') ? $request->string('search')->toString() : null
+            );
 
             $total = (clone $query)->count();
 
@@ -142,6 +137,32 @@ class AparController extends Controller
     }
 
     /**
+     * JSON: semua APAR hasil filter untuk tampilan grouping per area
+     * (tanpa paging, urut area lalu jadwal agar pengelompokan di frontend
+     * stabil). `search` mengikuti filter tabel yang sama.
+     */
+    public function grouped(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $data = $this->applySearch(
+            Apar::query(),
+            $validated['search'] ?? null
+        )
+            ->orderBy('area')
+            ->orderBy('jadwal')
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'data' => $data,
+            'total' => $data->count(),
+        ]);
+    }
+
+    /**
      * Form pemeriksaan APAR untuk dicetak (Blade, di luar Inertia).
      * Baris tanggal pemeriksaan bulanan dari jadwal sampai expired
      * (masa dalam bulan, inklusif di kedua ujung). Jumlah baris
@@ -226,6 +247,19 @@ class AparController extends Controller
         return Apar::whereIn('id', $ids)->get()
             ->sortBy(fn (Apar $apar) => $ids->search($apar->id))
             ->values();
+    }
+
+    private function applySearch(Builder $query, ?string $search): Builder
+    {
+        if ($search === null || $search === '') {
+            return $query;
+        }
+
+        return $query->where(function (Builder $q) use ($search) {
+            $q->where('area', 'like', "%{$search}%")
+                ->orWhere('jenis', 'like', "%{$search}%")
+                ->orWhere('desc', 'like', "%{$search}%");
+        });
     }
 
     /**

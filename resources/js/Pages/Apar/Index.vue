@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { ChartColumn, Copy, CopyPlus, FileSpreadsheet, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { ChartColumn, Copy, CopyPlus, FileSpreadsheet, ListTree, Plus, Printer, RefreshCw, Save, Table, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -18,6 +18,8 @@ import { useToast } from '@/composables/useToast';
 import api from '@/lib/web';
 import { copyRows } from '@/lib/export';
 import { formatBerat, formatDate } from '@/lib/format';
+import AparGroupedByArea from './partials/AparGroupedByArea.vue';
+import { expiredClass, formatMasa } from './partials/aparStatus';
 
 const props = defineProps({
     title: { type: String, default: 'APAR' },
@@ -32,6 +34,77 @@ const query = useTableQuery((p) => api.get('/apars', { params: p }), {
 });
 const selected = ref([]);
 const searchBox = ref(props.filters.search ?? '');
+
+// Tampilan Per Area: grouping semua APAR terfilter dari endpoint khusus
+// (mengikuti kata kunci pencarian yang sama dengan tabel). Dimuat lazy
+// saat pertama dibuka, lalu ikut ter-refresh setiap ada perubahan data.
+const viewMode = ref('grouped');
+const groupedRows = ref([]);
+const groupedLoading = ref(false);
+const groupedError = ref('');
+const groupedLoaded = ref(false);
+let groupedRun = 0;
+let groupedDebounce = null;
+
+async function fetchGrouped(search = searchBox.value) {
+    const run = ++groupedRun;
+    groupedLoaded.value = true;
+    groupedLoading.value = true;
+    groupedError.value = '';
+    try {
+        const res = await api.get('/apars/grouped', {
+            params: { search: search ?? '' },
+            silent: true,
+        });
+        if (run !== groupedRun) {
+            return;
+        }
+        groupedRows.value = res.data?.data ?? [];
+    } catch (e) {
+        if (run !== groupedRun) {
+            return;
+        }
+        groupedRows.value = [];
+        groupedError.value = e.response?.data?.message ?? 'Gagal memuat data per area.';
+        toast.error(groupedError.value);
+    } finally {
+        if (run === groupedRun) {
+            groupedLoading.value = false;
+        }
+    }
+}
+
+function setView(mode) {
+    viewMode.value = mode;
+    if (mode === 'grouped') {
+        fetchGrouped();
+    }
+}
+
+function onSearch(value) {
+    query.setSearch(value);
+    clearTimeout(groupedDebounce);
+    groupedDebounce = setTimeout(() => {
+        if (groupedLoaded.value) {
+            fetchGrouped(value);
+        }
+    }, 1000);
+}
+
+function refreshCurrent() {
+    if (viewMode.value === 'grouped') {
+        fetchGrouped();
+    } else {
+        query.fetch();
+    }
+}
+
+function refreshAfterChange() {
+    query.fetch();
+    if (groupedLoaded.value) {
+        fetchGrouped();
+    }
+}
 
 const columns = [
     { key: 'area', label: 'Area' },
@@ -55,35 +128,7 @@ function onSort(key) {
     query.setFilters({ sort: sortState.value.key, direction: sortState.value.dir });
 }
 
-// Merah bila sudah expired, kuning bila kurang dari 3 bulan lagi.
-function expiredClass(value) {
-    if (!value) {
-        return '';
-    }
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const exp = new Date(`${value}T00:00:00`);
-    if (Number.isNaN(exp.getTime())) {
-        return '';
-    }
-    if (exp < today) {
-        return 'font-semibold text-red-600';
-    }
-    const limit = new Date(today);
-    limit.setMonth(limit.getMonth() + 3);
-    return exp < limit ? 'font-semibold text-amber-600' : '';
-}
 const perPageOptions = [10, 25, 50, 100, 200];
-
-// Kelipatan 12 bulan penuh ditulis tahun (12 -> 1 Tahun); selain itu tetap
-// bulan (18 -> 18 Bulan, bukan 1,5 Tahun).
-function formatMasa(months) {
-    const m = Number(months ?? 0);
-    if (m > 0 && m % 12 === 0) {
-        return `${m / 12} Tahun`;
-    }
-    return `${m} Bulan`;
-}
 
 const exportRows = computed(() =>
     query.rows.value.map((r) => ({
@@ -141,7 +186,7 @@ async function save() {
             toast.success('APAR ditambahkan.');
         }
         modalOpen.value = false;
-        query.fetch();
+        refreshAfterChange();
     } catch (e) {
         if (e.response?.status === 422) {
             errors.value = e.response.data?.errors ?? {};
@@ -164,7 +209,7 @@ async function duplicateRow(row) {
     try {
         await api.post(`/apars/${row.id}/duplicate`, {}, { block: true, silent: true });
         toast.success('APAR diduplikasi.');
-        query.fetch();
+        refreshAfterChange();
     } catch (e) {
         toast.error(e.response?.data?.message ?? 'Gagal menduplikasi APAR.');
     }
@@ -188,7 +233,7 @@ async function deleteBatch() {
         await api.delete('/apars', { data: { ids: selected.value.map(Number) }, block: true, silent: true });
         toast.success('APAR dihapus.');
         selected.value = [];
-        query.fetch();
+        refreshAfterChange();
     } catch (e) {
         toast.error(e.response?.data?.message ?? 'Gagal menghapus APAR.');
     }
@@ -221,6 +266,9 @@ function toggleStats() {
 }
 
 query.fetch();
+if (viewMode.value === 'grouped') {
+    fetchGrouped();
+}
 </script>
 
 <template>
@@ -228,10 +276,10 @@ query.fetch();
         <PageHeader :title="title">
             <template #actions>
                 <Button size="sm" :variant="statsOpen ? 'secondary' : 'outline'" @click="toggleStats"><ChartColumn /> Stats</Button>
-                <Button variant="outline" size="sm" @click="copyRows(exportRows, ['area', 'jadwal', 'masa', 'expired', 'isi', 'jenis', 'desc'], 'APAR')"><Copy /> Salin</Button>
-                <Button variant="outline" size="sm" as="a" :href="selected.length ? `/apars/print-bulk?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0" target="_blank" rel="noopener"><Printer /> Print Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
-                <Button variant="outline" size="sm" as="a" :href="selected.length ? `/apars/export-excel?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0"><FileSpreadsheet /> Excel Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
-                <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button v-if="viewMode === 'table'" variant="outline" size="sm" @click="copyRows(exportRows, ['area', 'jadwal', 'masa', 'expired', 'isi', 'jenis', 'desc'], 'APAR')"><Copy /> Salin</Button>
+                <Button v-if="viewMode === 'table'" variant="outline" size="sm" as="a" :href="selected.length ? `/apars/print-bulk?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0" target="_blank" rel="noopener"><Printer /> Print Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button v-if="viewMode === 'table'" variant="outline" size="sm" as="a" :href="selected.length ? `/apars/export-excel?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0"><FileSpreadsheet /> Excel Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button v-if="viewMode === 'table'" variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
             </template>
         </PageHeader>
@@ -276,10 +324,13 @@ query.fetch();
                     </div>
                 </div>
             </Card>
-            <TableToolbar v-model="searchBox" placeholder="Cari area, jenis, deskripsi..." @search="query.setSearch">
-                <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+            <TableToolbar v-model="searchBox" placeholder="Cari area, jenis, deskripsi..." @search="onSearch">
+                <Button variant="outline" size="sm" @click="refreshCurrent"><RefreshCw /> Segarkan</Button>
+                <Button :variant="viewMode === 'table' ? 'secondary' : 'outline'" size="sm" @click="setView('table')"><Table /> Tabel</Button>
+                <Button :variant="viewMode === 'grouped' ? 'secondary' : 'outline'" size="sm" @click="setView('grouped')"><ListTree /> Per Area</Button>
             </TableToolbar>
             <DataTable
+                v-if="viewMode === 'table'"
                 :columns="columns"
                 :rows="query.rows.value"
                 :loading="query.loading.value"
@@ -315,6 +366,15 @@ query.fetch();
                     </div>
                 </template>
             </DataTable>
+            <AparGroupedByArea
+                v-else
+                :rows="groupedRows"
+                :loading="groupedLoading"
+                :error="groupedError"
+                @edit="openEdit"
+                @duplicate="duplicateRow"
+                @retry="() => fetchGrouped()"
+            />
         </div>
         <AppModal v-model:open="modalOpen" :title="isEdit ? 'Edit APAR' : 'Tambah APAR'" size="md" persistent>
             <div class="grid gap-3 sm:grid-cols-2">
