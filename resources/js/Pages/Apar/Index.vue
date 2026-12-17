@@ -205,19 +205,19 @@ query.fetch();
                 <FormField label="Area" required :error="errors.area?.[0]">
                     <Input v-model="form.area" maxlength="50" placeholder="Nama area..." />
                 </FormField>
-                <FormField label="Jenis" :error="errors.jenis?.[0]" hint="Opsional, maksimal 50 karakter.">
+                <FormField label="Jenis" :error="errors.jenis?.[0]">
                     <Input v-model="form.jenis" maxlength="50" placeholder="Jenis APAR..." />
                 </FormField>
                 <FormField label="Jadwal" required :error="errors.jadwal?.[0]">
                     <DatePicker v-model="form.jadwal" placeholder="Pilih jadwal..." />
                 </FormField>
-                <FormField label="Masa (tahun)" :error="errors.masa?.[0]" hint="Default 0 jika kosong.">
+                <FormField label="Masa (tahun)" :error="errors.masa?.[0]">
                     <Input v-model.number="form.masa" type="number" min="0" step="1" placeholder="0" />
                 </FormField>
-                <FormField label="Isi (kg)" :error="errors.isi?.[0]" hint="Default 0 jika kosong.">
+                <FormField label="Isi (kg)" :error="errors.isi?.[0]">
                     <Input v-model.number="form.isi" type="number" min="0" step="1" placeholder="0" />
                 </FormField>
-                <FormField label="Deskripsi" :error="errors.desc?.[0]" hint="Opsional, maksimal 255 karakter." class="sm:col-span-2">
+                <FormField label="Deskripsi" :error="errors.desc?.[0]" class="sm:col-span-2">
                     <Textarea v-model="form.desc" rows="2" maxlength="255" placeholder="Deskripsi APAR..." />
                 </FormField>
             </div>
