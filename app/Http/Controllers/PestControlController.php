@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PestControl;
 use App\Services\PestControlFileStorage;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,17 +34,10 @@ class PestControlController extends Controller
             $perPage = min((int) $request->input('per_page', 25), 200);
             $page = max((int) $request->input('page', 1), 1);
 
-            $query = PestControl::query();
-
-            if ($request->filled('search')) {
-                $keyword = trim($request->string('search')->toString());
-                $query->where(function ($q) use ($keyword) {
-                    $q->where('area', 'like', "%{$keyword}%")
-                        ->orWhere('desc', 'like', "%{$keyword}%")
-                        ->orWhere('attachment', 'like', "%{$keyword}%")
-                        ->orWhere('date', 'like', "%{$keyword}%");
-                });
-            }
+            $query = $this->applySearch(
+                PestControl::query(),
+                $request->filled('search') ? trim($request->string('search')->toString()) : null
+            );
 
             $total = (clone $query)->count();
 
@@ -65,7 +59,36 @@ class PestControlController extends Controller
 
         return Inertia::render('PestControl/Index', [
             'title' => 'Pest Control',
-            'filters' => $request->only(['search', 'page']),
+            'filters' => $request->only(['search', 'page', 'year']),
+        ]);
+    }
+
+    /**
+     * JSON: semua record pada satu tahun untuk tampilan kalender tahunan
+     * (tanpa paging, urut tanggal naik agar pengelompokan bulan/tanggal
+     * di frontend stabil). `search` mengikuti filter tabel yang sama.
+     */
+    public function calendar(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'year' => ['nullable', 'integer', 'between:1970,2100'],
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $year = (int) ($validated['year'] ?? now()->year);
+
+        $data = $this->applySearch(
+            PestControl::query()->whereYear('date', $year),
+            isset($validated['search']) ? trim($validated['search']) : null
+        )
+            ->orderBy('date')
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'data' => $data,
+            'year' => $year,
+            'total' => $data->count(),
         ]);
     }
 
@@ -167,6 +190,20 @@ class PestControlController extends Controller
         }
 
         return redirect()->route('pest_controls.index')->with('success', 'Pest Control berhasil dihapus.');
+    }
+
+    private function applySearch(Builder $query, ?string $search): Builder
+    {
+        if ($search === null || $search === '') {
+            return $query;
+        }
+
+        return $query->where(function (Builder $q) use ($search) {
+            $q->where('area', 'like', "%{$search}%")
+                ->orWhere('desc', 'like', "%{$search}%")
+                ->orWhere('attachment', 'like', "%{$search}%")
+                ->orWhere('date', 'like', "%{$search}%");
+        });
     }
 
     /**

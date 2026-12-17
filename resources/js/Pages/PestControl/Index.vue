@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Copy, Eye, Plus, RefreshCw, Save, Trash2, X } from '@lucide/vue';
+import { CalendarDays, Copy, Eye, Pencil, Plus, RefreshCw, Save, Table, Trash2, X } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -9,6 +9,8 @@ import TableToolbar from '@/components/TableToolbar.vue';
 import FormField from '@/components/FormField.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import FileInput from '@/components/FileInput.vue';
+import EmptyState from '@/components/EmptyState.vue';
+import PestControlYearCalendar from './partials/PestControlYearCalendar.vue';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
 import Textarea from '@/components/ui/Textarea.vue';
@@ -32,6 +34,92 @@ const query = useTableQuery((p) => api.get('/pest-controls', { params: p }), {
 });
 const selected = ref([]);
 const searchBox = ref(props.filters.search ?? '');
+
+// Tampilan Kalender: data per tahun dari endpoint khusus (mengikuti kata
+// kunci pencarian yang sama dengan tabel). Dimuat lazy saat pertama dibuka.
+const viewMode = ref('table');
+const calendarMode = ref('month');
+const initialYear = Number(props.filters.year);
+const calendarYear = ref(
+    Number.isInteger(initialYear) && initialYear >= 1970 && initialYear <= 2100
+        ? initialYear
+        : new Date().getFullYear(),
+);
+const calendarRows = ref([]);
+const calendarLoading = ref(false);
+const calendarError = ref('');
+const calendarLoaded = ref(false);
+let calendarRun = 0;
+let calendarDebounce = null;
+
+async function fetchCalendar(search = searchBox.value) {
+    const run = ++calendarRun;
+    calendarLoaded.value = true;
+    calendarLoading.value = true;
+    calendarError.value = '';
+    try {
+        const res = await api.get('/pest-controls/calendar', {
+            params: { year: calendarYear.value, search: search ?? '' },
+            silent: true,
+        });
+        if (run !== calendarRun) {
+            return;
+        }
+        calendarRows.value = res.data?.data ?? [];
+    } catch (e) {
+        if (run !== calendarRun) {
+            return;
+        }
+        calendarRows.value = [];
+        calendarError.value = e.response?.data?.message ?? 'Gagal memuat kalender.';
+        toast.error(calendarError.value);
+    } finally {
+        if (run === calendarRun) {
+            calendarLoading.value = false;
+        }
+    }
+}
+
+function setView(mode) {
+    viewMode.value = mode;
+    if (mode === 'calendar') {
+        fetchCalendar();
+    }
+}
+
+function setCalendarYear(year) {
+    const next = Math.min(2100, Math.max(1970, Number(year)));
+    if (!Number.isInteger(next) || next === calendarYear.value) {
+        return;
+    }
+    calendarYear.value = next;
+    fetchCalendar();
+}
+
+function onSearch(value) {
+    query.setSearch(value);
+    clearTimeout(calendarDebounce);
+    calendarDebounce = setTimeout(() => {
+        if (calendarLoaded.value) {
+            fetchCalendar(value);
+        }
+    }, 1000);
+}
+
+function refreshCurrent() {
+    if (viewMode.value === 'calendar') {
+        fetchCalendar();
+    } else {
+        query.fetch();
+    }
+}
+
+function refreshAfterChange() {
+    query.fetch();
+    if (calendarLoaded.value) {
+        fetchCalendar();
+    }
+}
 
 const columns = [
     { key: 'date', label: 'Tanggal', mono: true },
@@ -70,10 +158,13 @@ function resetFileState() {
     removeAttachment.value = false;
 }
 
-function openAdd() {
+function openAdd(date = '') {
     isEdit.value = false;
     editId.value = null;
     form.value = emptyForm();
+    if (typeof date === 'string' && date) {
+        form.value.date = date;
+    }
     errors.value = {};
     resetFileState();
     modalOpen.value = true;
@@ -113,6 +204,48 @@ function openFileTab(row) {
     window.open(`/pest-controls/${row.id}`, '_blank');
 }
 
+// Detail kalender: klik hari menampilkan record tanggal itu, klik judul
+// bulan menampilkan semua record bulan itu (dikelompokkan per tanggal).
+const detailOpen = ref(false);
+const detailTitle = ref('');
+const detailRows = ref([]);
+const detailDefaultDate = ref('');
+const detailGroups = computed(() => {
+    const groups = new Map();
+    for (const row of detailRows.value) {
+        const key = String(row.date ?? '').slice(0, 10);
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+        groups.get(key).push(row);
+    }
+    return [...groups.entries()].map(([date, rows]) => ({ date, rows }));
+});
+
+function openDayDetail(detail) {
+    detailTitle.value = detail.label;
+    detailRows.value = detail.rows ?? [];
+    detailDefaultDate.value = detail.date ?? '';
+    detailOpen.value = true;
+}
+
+function openMonthDetail(detail) {
+    detailTitle.value = detail.label;
+    detailRows.value = detail.rows ?? [];
+    detailDefaultDate.value = `${calendarYear.value}-${String(detail.month + 1).padStart(2, '0')}-01`;
+    detailOpen.value = true;
+}
+
+function editFromDetail(row) {
+    detailOpen.value = false;
+    openEdit(row);
+}
+
+function openAddFromDetail() {
+    detailOpen.value = false;
+    openAdd(detailDefaultDate.value);
+}
+
 async function save() {
     errors.value = {};
     const fd = new FormData();
@@ -135,7 +268,7 @@ async function save() {
             toast.success('Pest Control ditambahkan.');
         }
         modalOpen.value = false;
-        query.fetch();
+        refreshAfterChange();
     } catch (e) {
         if (e.response?.status === 422) {
             errors.value = e.response.data?.errors ?? {};
@@ -164,7 +297,7 @@ async function deleteBatch() {
         await api.delete('/pest-controls', { data: { ids: selected.value.map(Number) }, block: true, silent: true });
         toast.success('Pest Control dihapus.');
         selected.value = [];
-        query.fetch();
+        refreshAfterChange();
     } catch (e) {
         toast.error(e.response?.data?.message ?? 'Gagal menghapus Pest Control.');
     }
@@ -177,16 +310,19 @@ query.fetch();
     <AppLayout>
         <PageHeader :title="title">
             <template #actions>
-                <Button variant="outline" size="sm" @click="copyRows(exportRows, ['date', 'area', 'desc', 'attachment'], 'PestControl')"><Copy /> Salin</Button>
-                <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
-                <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
+                <Button v-if="viewMode === 'table'" variant="outline" size="sm" @click="copyRows(exportRows, ['date', 'area', 'desc', 'attachment'], 'PestControl')"><Copy /> Salin</Button>
+                <Button v-if="viewMode === 'table'" variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button size="sm" @click="openAdd()"><Plus /> Tambah</Button>
             </template>
         </PageHeader>
         <div class="space-y-4">
-            <TableToolbar v-model="searchBox" placeholder="Cari area, deskripsi, lampiran, tanggal..." @search="query.setSearch">
-                <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+            <TableToolbar v-model="searchBox" placeholder="Cari area, deskripsi, lampiran, tanggal..." @search="onSearch">
+                <Button variant="outline" size="sm" @click="refreshCurrent"><RefreshCw /> Segarkan</Button>
+                <Button :variant="viewMode === 'table' ? 'secondary' : 'outline'" size="sm" @click="setView('table')"><Table /> Tabel</Button>
+                <Button :variant="viewMode === 'calendar' ? 'secondary' : 'outline'" size="sm" @click="setView('calendar')"><CalendarDays /> Kalender</Button>
             </TableToolbar>
             <DataTable
+                v-if="viewMode === 'table'"
                 :columns="columns"
                 :rows="query.rows.value"
                 :loading="query.loading.value"
@@ -217,6 +353,19 @@ query.fetch();
                     <span v-else>-</span>
                 </template>
             </DataTable>
+            <PestControlYearCalendar
+                v-else
+                :year="calendarYear"
+                :mode="calendarMode"
+                :rows="calendarRows"
+                :loading="calendarLoading"
+                :error="calendarError"
+                @update:year="setCalendarYear"
+                @update:mode="calendarMode = $event"
+                @retry="() => fetchCalendar()"
+                @select-day="openDayDetail"
+                @select-month="openMonthDetail"
+            />
         </div>
         <AppModal v-model:open="modalOpen" :title="isEdit ? 'Edit Pest Control' : 'Tambah Pest Control'" size="md" persistent>
             <div class="grid gap-3 sm:grid-cols-2">
@@ -245,6 +394,34 @@ query.fetch();
             <template #footer>
                 <Button variant="ghost" @click="modalOpen = false">Batal</Button>
                 <Button @click="save"><Save /> Simpan</Button>
+            </template>
+        </AppModal>
+        <AppModal v-model:open="detailOpen" :title="detailTitle" size="md">
+            <div v-if="detailRows.length" class="space-y-4">
+                <div v-for="group in detailGroups" :key="group.date" class="space-y-2">
+                    <p v-if="detailGroups.length > 1" class="text-xs font-semibold text-muted-foreground">{{ formatDate(group.date) }}</p>
+                    <div v-for="row in group.rows" :key="row.id" class="flex items-start justify-between gap-3 rounded-md border px-3 py-2">
+                        <div class="min-w-0">
+                            <p class="font-semibold">{{ row.area || '-' }}</p>
+                            <p class="break-words text-sm text-muted-foreground">{{ row.desc || '-' }}</p>
+                            <p v-if="row.attachment" class="mt-1 max-w-full truncate text-xs" :title="row.attachment">{{ row.attachment }}</p>
+                        </div>
+                        <div class="flex shrink-0 gap-1">
+                            <Button v-if="row.attachment" variant="ghost" size="sm" title="Pratinjau lampiran" @click="openPreview(row)"><Eye /></Button>
+                            <Button variant="ghost" size="sm" title="Edit" @click="editFromDetail(row)"><Pencil /></Button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <EmptyState
+                v-else
+                :icon="CalendarDays"
+                title="Tidak ada jadwal"
+                :message="`Tidak ada data pest control pada ${detailTitle}.`"
+            />
+            <template #footer>
+                <Button variant="ghost" @click="detailOpen = false">Tutup</Button>
+                <Button v-if="!detailRows.length" @click="openAddFromDetail"><Plus /> Tambah Data</Button>
             </template>
         </AppModal>
         <AppModal v-model:open="previewOpen" :title="`Lampiran ${previewRow?.attachment ?? ''}`" size="lg">

@@ -357,6 +357,8 @@ Route::post('pest-controls', [PestControlController::class, 'store'])
     ->name('pest_controls.store');
 Route::delete('pest-controls', [PestControlController::class, 'destroy_batch'])
     ->name('pest_controls.destroy_batch');
+Route::get('pest-controls/calendar', [PestControlController::class, 'calendar'])
+    ->name('pest_controls.calendar');
 Route::get('pest-controls/{pest_control}', [PestControlController::class, 'show'])
     ->name('pest_controls.show');
 Route::match(['put', 'patch'], 'pest-controls/{pest_control}', [PestControlController::class, 'update'])

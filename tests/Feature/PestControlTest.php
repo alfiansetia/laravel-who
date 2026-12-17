@@ -87,6 +87,49 @@ class PestControlTest extends TestCase
             ->assertJsonPath('data.2.date', '2026-12-10');
     }
 
+    public function test_calendar_json_returns_only_selected_year_sorted_ascending(): void
+    {
+        PestControl::create($this->payload(['date' => '2025-12-31', 'area' => 'Tahun Lalu']));
+        $januariFirst = PestControl::create($this->payload(['date' => '2026-01-05', 'area' => 'Gudang A']));
+        $januariSecond = PestControl::create($this->payload(['date' => '2026-01-05', 'area' => 'Kantor']));
+        $december = PestControl::create($this->payload(['date' => '2026-12-17', 'area' => 'Gudang B']));
+        PestControl::create($this->payload(['date' => '2027-01-01', 'area' => 'Tahun Depan']));
+
+        $this->getJson('/pest-controls/calendar?year=2026')
+            ->assertOk()
+            ->assertJsonPath('year', 2026)
+            ->assertJsonPath('total', 3)
+            ->assertJsonPath('data.0.id', $januariFirst->id)
+            ->assertJsonPath('data.0.date', '2026-01-05')
+            ->assertJsonPath('data.1.id', $januariSecond->id)
+            ->assertJsonPath('data.2.id', $december->id)
+            ->assertJsonPath('data.2.date', '2026-12-17');
+    }
+
+    public function test_calendar_json_supports_search_within_year(): void
+    {
+        PestControl::create($this->payload(['date' => '2026-01-05', 'area' => 'Gudang A', 'desc' => 'Inspeksi rutin']));
+        PestControl::create($this->payload(['date' => '2026-02-10', 'area' => 'Kantor', 'desc' => 'Inspeksi rutin']));
+        PestControl::create($this->payload(['date' => '2025-01-05', 'area' => 'Gudang A', 'desc' => 'Inspeksi rutin']));
+
+        $this->getJson('/pest-controls/calendar?year=2026&search=Gudang')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.date', '2026-01-05')
+            ->assertJsonPath('data.0.area', 'Gudang A');
+    }
+
+    public function test_calendar_json_validates_year(): void
+    {
+        $this->getJson('/pest-controls/calendar?year=abc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['year']);
+
+        $this->getJson('/pest-controls/calendar?year=1800')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['year']);
+    }
+
     public function test_home_lists_pest_control_menu(): void
     {
         $this->get(route('home'))
