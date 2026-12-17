@@ -37,7 +37,7 @@ const searchBox = ref(props.filters.search ?? '');
 
 // Tampilan Kalender: data per tahun dari endpoint khusus (mengikuti kata
 // kunci pencarian yang sama dengan tabel). Dimuat lazy saat pertama dibuka.
-const viewMode = ref('table');
+const viewMode = ref('calendar');
 const calendarMode = ref('month');
 const initialYear = Number(props.filters.year);
 const calendarYear = ref(
@@ -304,6 +304,9 @@ async function deleteBatch() {
 }
 
 query.fetch();
+if (viewMode.value === 'calendar') {
+    fetchCalendar();
+}
 </script>
 
 <template>
