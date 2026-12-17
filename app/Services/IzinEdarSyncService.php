@@ -642,7 +642,7 @@ class IzinEdarSyncService
         return $jobId ? (string) $jobId : null;
     }
 
-    // ── Server-side import (dipakai scheduler jam 01:00) ─────────────
+    // ── Server-side import (manual saja; scheduler 01:00 download-only) ──
 
     /**
      * Header Excel Kemkes (uppercase, trim) → kolom DB.

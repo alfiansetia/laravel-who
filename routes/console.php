@@ -29,9 +29,10 @@ Schedule::command('app:odoo-login')
         // Log::error('Cronjob Monitor DO Gagal dijalankan');
     });
 
-// Izin Edar: download + auto-import tiap jam 01:00 malam.
+// Izin Edar: download saja tiap jam 01:00 malam (--no-import).
+// Import berat tidak dijalankan otomatis; import manual via UI / --import-only.
 // Job jalan di queue (who-worker), scheduler hanya dispatch command singkat.
-Schedule::command('sync:izin-edar')
+Schedule::command('sync:izin-edar --no-import')
     ->dailyAt('01:00')
     ->withoutOverlapping(120)
     ->onOneServer();

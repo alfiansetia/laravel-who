@@ -50,7 +50,7 @@ class SyncIzinEdarJob implements ShouldQueue
 
     /**
      * Execute the job: download semua file Excel dari Kemkes dulu,
-     * baru import otomatis ke DB bila $shouldImport true (jadwal jam 01:00).
+     * baru import otomatis ke DB bila $shouldImport true (jadwal 01:00 memakai --no-import, jadi import hanya manual).
      *
      * Dua fase terpisah (bukan download-import per kategori) karena
      * server Kemkes lemot: download yang lambat dibereskan semua di awal,
