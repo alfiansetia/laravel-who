@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { ArrowDownUp, Copy, RefreshCw, Share } from '@lucide/vue';
+import { ArrowDownUp, Check, Copy, RefreshCw, Share } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -67,6 +67,7 @@ async function sendToVendor(row) {
     try {
         await api.post('/vendors', { name: row.name }, { block: true });
         toast.success('Kontak ditambah ke vendor.');
+        row.is_vendor = true;
     } catch (e) {
         toast.error(e.response?.data?.message ?? 'Gagal menambah vendor.');
     }
@@ -106,7 +107,8 @@ query.fetch();
                 <template #cell-street="{ row }">{{ row.street || '-' }}</template>
                 <template #cell-phone="{ row }">{{ row.phone || '-' }}</template>
                 <template #actions="{ row }">
-                    <Button variant="outline" size="sm" title="Kirim ke vendor" @click="sendToVendor(row)"><Share /></Button>
+                    <Button v-if="row.is_vendor" variant="ghost" size="sm" disabled title="Sudah menjadi vendor"><Check /></Button>
+                    <Button v-else variant="outline" size="sm" title="Kirim ke vendor" @click="sendToVendor(row)"><Share /></Button>
                 </template>
             </DataTable>
         </div>

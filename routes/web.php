@@ -179,6 +179,8 @@ Route::get('packs/{pack}/print', [PackController::class, 'print'])
 Route::get('packs/{pack}/print-combined', [PackController::class, 'printCombined'])
     ->name('packs.print_combined');
 
+Route::get('supplier', [VendorController::class, 'supplierIndex'])
+    ->name('suppliers.index');
 Route::delete('vendors', [VendorController::class, 'destroy_batch'])
     ->name('vendors.destroy_batch');
 Route::resource('vendors', VendorController::class)

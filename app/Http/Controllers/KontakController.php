@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Kontak;
+use App\Models\Vendor;
 use App\Services\Odoo;
 use App\Services\OdooSession;
 use Illuminate\Http\Request;
@@ -38,6 +39,10 @@ class KontakController extends Controller
                 ->offset(($page - 1) * $perPage)
                 ->limit($perPage)
                 ->get();
+
+            // Tandai kontak yang namanya sudah ada di vendors lokal (unique name di backend).
+            $vendorNames = Vendor::whereIn('name', $data->pluck('name'))->pluck('name')->all();
+            $data->each(fn (Kontak $k) => $k->setAttribute('is_vendor', in_array($k->name, $vendorNames, true)));
 
             return response()->json([
                 'data' => $data,

@@ -17,6 +17,7 @@ import {
     ListOrdered,
     Layers,
     ShoppingCart,
+    Store,
     X,
 } from '@lucide/vue';
 import AuthModal from '@/components/AuthModal.vue';
@@ -74,13 +75,14 @@ const mainLinks = [
     { label: 'PL', route: 'packs.index', match: 'packs.*', icon: ListOrdered },
     { label: 'SOP', route: 'sops.index', match: 'sops.*', icon: Layers },
     { label: 'SO', route: 'so.index', match: 'so.*', icon: ShoppingCart },
+    { label: 'Vendor', route: 'vendors.index', match: 'vendors.*', icon: Store },
 ];
 
 const odooLinks = [
     { label: 'Lot / SN', route: 'lots.index', match: 'lots.*' },
     { label: 'Product Odoo', route: 'product_odoo.index', match: 'product_odoo.*' },
     { label: 'Inventory Report', route: 'inventory_report.index', match: 'inventory_report.*' },
-    { label: 'Vendor', route: 'vendors.index', match: 'vendors.*' },
+    { label: 'Supplier', route: 'suppliers.index', match: 'suppliers.*' },
     { label: 'Purchase Order (PO)', route: 'po.index', match: 'po.*' },
     { label: 'Reception (RI)', route: 'ri.index', match: 'ri.*' },
     { label: 'Delivery Order (DO)', route: 'do.index', match: 'do.*' },

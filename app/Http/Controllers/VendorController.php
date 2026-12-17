@@ -48,7 +48,7 @@ class VendorController extends Controller
         }
 
         return Inertia::render('Vendor/Index', [
-            'title' => 'Vendor Odoo',
+            'title' => 'Vendor',
             'filters' => $request->only(['search', 'page']),
         ]);
     }
@@ -73,13 +73,18 @@ class VendorController extends Controller
 
     public function store(Request $request)
     {
+        // Unique name ditegakkan di validasi backend saja (tanpa unique index di DB).
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'desc' => $request->input('desc') !== null ? trim((string) $request->input('desc')) : null,
+        ]);
         $this->validate($request, [
             'name' => 'required|unique:vendors,name|string|max:200',
             'desc' => 'nullable|string|max:200',
         ]);
         $vendor = Vendor::create([
             'name' => $request->name,
-            'desc' => $request->desc,
+            'desc' => $request->desc ?: null,
         ]);
 
         if ($request->wantsJson()) {
@@ -99,20 +104,24 @@ class VendorController extends Controller
 
             return redirect()->back()->with('error', 'Not Found!');
         }
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'desc' => $request->input('desc') !== null ? trim((string) $request->input('desc')) : null,
+        ]);
         $this->validate($request, [
             'name' => 'required|string|max:200|unique:vendors,name,'.$id,
             'desc' => 'nullable|string|max:200',
         ]);
-        $vendor = Vendor::create([
+        $vendor->update([
             'name' => $request->name,
-            'desc' => $request->desc,
+            'desc' => $request->desc ?: null,
         ]);
 
         if ($request->wantsJson()) {
-            return $this->sendResponse($vendor, 'Created!');
+            return $this->sendResponse($vendor->fresh(), 'Updated!');
         }
 
-        return redirect()->back()->with('success', 'Created!');
+        return redirect()->back()->with('success', 'Updated!');
     }
 
     public function destroy(Request $request, $id)
@@ -151,6 +160,18 @@ class VendorController extends Controller
         return redirect()->back()->with('success', 'Vendor deleted successfully.');
     }
 
+    /**
+     * Halaman Supplier (dulu "Vendor Odoo"): daftar supplier live dari Odoo,
+     * bisa disalin ke tabel vendors lokal per baris.
+     */
+    public function supplierIndex(Request $request)
+    {
+        return Inertia::render('Supplier/Index', [
+            'title' => 'Supplier',
+            'filters' => $request->only(['search', 'page']),
+        ]);
+    }
+
     public function vendorOdooIndex(Request $request, VendorOdooServices $vendors)
     {
         $perPage = max((int) $request->input('per_page', 10), 1);
@@ -161,6 +182,18 @@ class VendorController extends Controller
         $response = $vendors->getAll($search, $perPage, $offset);
         $total = Arr::get($response, 'length', 0);
         $data = Arr::get($response, 'records', []);
+
+        // Tandai supplier yang namanya sudah ada di vendors lokal (unique name di backend).
+        $names = collect($data)
+            ->map(fn ($r) => $r['display_name'] ?? $r['name'] ?? null)
+            ->filter()
+            ->all();
+        $vendorNames = $names !== [] ? Vendor::whereIn('name', $names)->pluck('name')->all() : [];
+        $data = collect($data)->map(function ($r) use ($vendorNames) {
+            $r['is_vendor'] = in_array($r['display_name'] ?? $r['name'] ?? '', $vendorNames, true);
+
+            return $r;
+        })->all();
 
         return response()->json([
             'data' => $data,
