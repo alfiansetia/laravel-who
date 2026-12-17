@@ -385,17 +385,23 @@
                                                     </td>
                                                     <td colspan="4" class="style14"
                                                         style="text-align:left;font-size:12pt">
-                                                        <b>{{ $items[$i]->product->code }}</b>
+                                                        @if ($items[$i]->product->code == 0)
+                                                            {{ $items[$i]->desc }}
+                                                            <span style="white-space: nowrap;"> =
+                                                                {{ $items[$i]->qty }}</span>
+                                                        @else
+                                                            <b>{{ $items[$i]->product->code }}</b>
 
-                                                        @if (!empty($items[$i]->product->name))
-                                                            ({{ $items[$i]->product->name }})
-                                                        @endif
+                                                            @if (!empty($items[$i]->product->name))
+                                                                ({{ $items[$i]->product->name }})
+                                                            @endif
 
-                                                        @if (!empty($items[$i]->desc))
-                                                            ({{ $items[$i]->desc }})
+                                                            @if (!empty($items[$i]->desc))
+                                                                ({{ $items[$i]->desc }})
+                                                            @endif
+                                                            <span style="white-space: nowrap;"> =
+                                                                {{ $items[$i]->qty }}</span>
                                                         @endif
-                                                        <span style="white-space: nowrap;"> =
-                                                            {{ $items[$i]->qty }}</span>
                                                     </td>
                                                 </tr>
 
@@ -422,17 +428,23 @@
                                                     </td>
                                                     <td colspan="4" class="style14"
                                                         style="text-align:left;font-size:12pt;">
-                                                        <b>{{ $items[$i]->product->code }}</b>
+                                                        @if ($items[$i]->product->code == 0)
+                                                            {{ $items[$i]->desc }}
+                                                            <span style="white-space: nowrap;"> =
+                                                                {{ $items[$i]->qty }}</span>
+                                                        @else
+                                                            <b>{{ $items[$i]->product->code }}</b>
 
-                                                        @if (!empty($items[$i]->product->name))
-                                                            ({{ $items[$i]->product->name }})
-                                                        @endif
+                                                            @if (!empty($items[$i]->product->name))
+                                                                ({{ $items[$i]->product->name }})
+                                                            @endif
 
-                                                        @if (!empty($items[$i]->desc))
-                                                            ({{ $items[$i]->desc }})
+                                                            @if (!empty($items[$i]->desc))
+                                                                ({{ $items[$i]->desc }})
+                                                            @endif
+                                                            <span style="white-space: nowrap;"> =
+                                                                {{ $items[$i]->qty }}</span>
                                                         @endif
-                                                        <span style="white-space: nowrap;"> =
-                                                            {{ $items[$i]->qty }}</span>
                                                     </td>
                                                 </tr>
 

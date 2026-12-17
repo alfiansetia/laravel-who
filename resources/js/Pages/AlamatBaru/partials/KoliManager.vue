@@ -209,8 +209,12 @@ function printKoli(row = null) {
 const itemModalOpen = ref(false);
 const itemTab = ref('manual');
 const activeKoli = ref(null);
-const manualForm = ref({ product: '', qty: 'Ea', desc: '', lot: '' });
+const manualForm = ref({ product: '', qty: '1 Ea', desc: '', lot: '' });
 const productOptions = computed(() => props.products.map((p) => ({ label: `[${p.code}] ${p.name ?? ''}`, value: String(p.id) })));
+
+// Product dummy code 0 (Umum-Printing): isinya desc, jadi desc wajib diisi.
+const isUmumCode = (code) => String(code ?? '') === '0';
+const selectedIsUmum = computed(() => isUmumCode(props.products.find((p) => String(p.id) === String(manualForm.value.product))?.code));
 
 // DO tab
 const doOptions = ref([]);
@@ -355,7 +359,7 @@ async function pickIt(val) {
 function openAddItem(koli) {
     activeKoli.value = koli;
     itemTab.value = 'manual';
-    manualForm.value = { product: '', qty: 'Ea', desc: '', lot: '' };
+    manualForm.value = { product: '', qty: '1 Ea', desc: '', lot: '' };
     itemModalOpen.value = true;
 }
 
@@ -365,6 +369,10 @@ async function saveManualItem() {
     }
     if (!manualForm.value.product) {
         toast.error('Pilih produk!');
+        return;
+    }
+    if (selectedIsUmum.value && !String(manualForm.value.desc ?? '').trim()) {
+        toast.error('Deskripsi wajib diisi untuk produk Umum (code 0)!');
         return;
     }
     savingItem.value = true;
@@ -423,13 +431,14 @@ async function pickItLine(line) {
 // Item edit modal
 const editItemOpen = ref(false);
 const editingItem = ref(null);
+const editingIsUmum = computed(() => isUmumCode(editingItem.value?.product?.code));
 const editItemForm = ref({ qty: '', desc: '', lot: '' });
 async function openEditItem(item) {
     await withBlock(async () => {
         try {
             const res = await web.get(`/koli-item/${item.id}`, { block: true });
             const d = res.data?.data ?? res.data;
-            editingItem.value = item;
+            editingItem.value = d;
             editItemForm.value = { qty: d.qty ?? '', desc: d.desc ?? '', lot: d.lot ?? '' };
             editItemOpen.value = true;
         } catch (e) {
@@ -439,6 +448,10 @@ async function openEditItem(item) {
 }
 async function saveEditItem() {
     if (savingEdit.value) {
+        return;
+    }
+    if (editingIsUmum.value && !String(editItemForm.value.desc ?? '').trim()) {
+        toast.error('Deskripsi wajib diisi untuk produk Umum (code 0)!');
         return;
     }
     savingEdit.value = true;
@@ -557,7 +570,7 @@ defineExpose({ openAddKoli });
                         empty-message=""
                     >
                         <template #cell-idx="{ row }">{{ (koli.items ?? []).indexOf(row) + 1 }}</template>
-                        <template #cell-product="{ row }"><span class="font-bold">[{{ row.product?.code ?? '-' }}]</span> {{ row.product?.name ?? '' }}</template>
+                        <template #cell-product="{ row }"><span v-if="String(row.product?.code) === '0'" class="text-slate-400">-</span><template v-else><span class="font-bold">[{{ row.product?.code ?? '-' }}]</span> {{ row.product?.name ?? '' }}</template></template>
                         <template #cell-desc="{ row }">{{ row.desc ?? '' }}</template>
                         <template #cell-qty="{ row }">{{ row.qty ?? '' }}</template>
                         <template #cell-lot="{ row }">{{ row.lot ?? '' }}</template>
@@ -624,7 +637,7 @@ defineExpose({ openAddKoli });
                 </FormField>
                 <div class="grid gap-3 sm:grid-cols-3">
                     <FormField label="Kuantitas (Qty)"><Input v-model="manualForm.qty" placeholder="Mis: 1 Ea" /></FormField>
-                    <FormField label="Deskripsi Item" class="sm:col-span-2"><Input v-model="manualForm.desc" placeholder="Keterangan tambahan barang" /></FormField>
+                    <FormField label="Deskripsi Item" class="sm:col-span-2" :required="selectedIsUmum" :hint="selectedIsUmum ? 'Wajib diisi untuk produk Umum (code 0).' : ''"><Input v-model="manualForm.desc" placeholder="Keterangan tambahan barang" /></FormField>
                 </div>
                 <FormField label="Nomor Lot / Batch">
                     <Textarea v-model="manualForm.lot" rows="3" placeholder="Ketik nomor lot jika ada..." />
@@ -674,7 +687,7 @@ defineExpose({ openAddKoli });
         <AppModal v-model:open="editItemOpen" title="Ubah Item Pengiriman" size="md">
             <div class="space-y-3">
                 <FormField label="Kuantitas (Qty)"><Input v-model="editItemForm.qty" placeholder="Qty" /></FormField>
-                <FormField label="Deskripsi Item"><Input v-model="editItemForm.desc" placeholder="Deskripsi" /></FormField>
+                <FormField label="Deskripsi Item" :required="editingIsUmum" :hint="editingIsUmum ? 'Wajib diisi untuk produk Umum (code 0).' : ''"><Input v-model="editItemForm.desc" placeholder="Deskripsi" /></FormField>
                 <FormField label="Nomor Lot / Batch"><Textarea v-model="editItemForm.lot" rows="3" placeholder="Lot" /></FormField>
             </div>
             <template #footer>

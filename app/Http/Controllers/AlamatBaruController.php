@@ -11,6 +11,7 @@ use App\Services\DoServices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class AlamatBaruController extends Controller
@@ -681,6 +682,11 @@ class AlamatBaruController extends Controller
             'desc' => 'nullable|string',
         ]);
 
+        // Product dummy code 0 (Umum) tidak punya identitas sendiri: isinya adalah desc.
+        if ((string) Product::findOrFail($request->product_id)->code === '0' && trim((string) $request->desc) === '') {
+            throw ValidationException::withMessages(['desc' => ['Deskripsi wajib diisi untuk produk Umum (code 0).']]);
+        }
+
         $lastOrder = KoliItem::where('koli_id', $request->koli_id)->max('order') ?? -1;
 
         $param = [
@@ -708,6 +714,10 @@ class AlamatBaruController extends Controller
             'lot' => 'nullable|string',
             'desc' => 'nullable|string',
         ]);
+
+        if ((string) $koliItem->product->code === '0' && trim((string) $request->desc) === '') {
+            throw ValidationException::withMessages(['desc' => ['Deskripsi wajib diisi untuk produk Umum (code 0).']]);
+        }
 
         $param = [
             'qty' => $request->qty,
