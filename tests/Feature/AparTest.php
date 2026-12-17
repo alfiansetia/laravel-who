@@ -100,7 +100,7 @@ class AparTest extends TestCase
             ->assertJsonPath('data.area', 'Gudang A')
             ->assertJsonPath('data.jadwal', '2026-12-20')
             ->assertJsonPath('data.masa', 1)
-            ->assertJsonPath('data.expired', '2027-12-20')
+            ->assertJsonPath('data.expired', '2027-01-20')
             ->assertJsonPath('data.isi', 3);
 
         $this->assertDatabaseHas('apars', [
@@ -200,7 +200,7 @@ class AparTest extends TestCase
             ->assertJsonPath('data.area', 'Gudang A')
             ->assertJsonPath('data.jadwal', '2026-12-20')
             ->assertJsonPath('data.masa', 1)
-            ->assertJsonPath('data.expired', '2027-12-20')
+            ->assertJsonPath('data.expired', '2027-01-20')
             ->assertJsonPath('data.isi', 3)
             ->assertJsonPath('data.jenis', 'Powder')
             ->assertJsonPath('data.desc', 'APAR dekat pintu masuk');
@@ -239,7 +239,7 @@ class AparTest extends TestCase
         $apar = Apar::create($this->payload([
             'area' => 'Gudang C01',
             'jadwal' => '2026-11-17',
-            'masa' => 2,
+            'masa' => 24,
         ]));
 
         $response = $this->get(route('apars.print', $apar));
@@ -261,7 +261,7 @@ class AparTest extends TestCase
             ->assertSee('master/apar/images/manometer.png', false)
             ->assertSee('master/apar/images/logo.png', false);
 
-        // masa 2 tahun = 25 baris (bulan ke-0 s/d ke-24) x 11 kolom;
+        // masa 24 bulan = 25 baris (bulan ke-0 s/d ke-24) x 11 kolom;
         // tanggal terakhir hanya muncul di baris terakhir dan di rentang kadaluarsa.
         $this->assertSame(2, substr_count($response->getContent(), '17/11/2028'));
         $this->assertSame(275, substr_count($response->getContent(), '<td>'));
@@ -271,7 +271,7 @@ class AparTest extends TestCase
     {
         $apar = Apar::create($this->payload([
             'jadwal' => '2026-11-17',
-            'masa' => 1,
+            'masa' => 12,
         ]));
 
         $response = $this->get(route('apars.print', $apar));
@@ -280,18 +280,18 @@ class AparTest extends TestCase
             ->assertSee('17/11/2026 - 17/11/2027')
             ->assertDontSee('17/12/2027');
 
-        // masa 1 tahun = 13 baris bertanggal; tanggal kadaluarsa muncul 2x
+        // masa 12 bulan = 13 baris bertanggal; tanggal kadaluarsa muncul 2x
         // (rentang + baris terakhir). Baris tabel tetap 25 mengikuti template
         // (sisanya kosong, tidak dikurangi).
         $this->assertSame(2, substr_count($response->getContent(), '17/11/2027'));
         $this->assertSame(275, substr_count($response->getContent(), '<td>'));
     }
 
-    public function test_print_page_extends_rows_when_masa_over_two_years(): void
+    public function test_print_page_extends_rows_when_masa_over_24_months(): void
     {
         $apar = Apar::create($this->payload([
             'jadwal' => '2026-11-17',
-            'masa' => 3,
+            'masa' => 36,
         ]));
 
         $response = $this->get(route('apars.print', $apar));
@@ -300,9 +300,19 @@ class AparTest extends TestCase
             ->assertSee('17/11/2026 - 17/11/2029')
             ->assertDontSee('17/12/2029');
 
-        // masa 3 tahun = 37 baris (ditambah manual melewati 25 baris template)
+        // masa 36 bulan = 37 baris (ditambah manual melewati 25 baris template)
         // x 11 kolom; tanggal kadaluarsa muncul 2x (rentang + baris terakhir).
         $this->assertSame(2, substr_count($response->getContent(), '17/11/2029'));
         $this->assertSame(407, substr_count($response->getContent(), '<td>'));
+    }
+
+    public function test_expired_adds_masa_as_months(): void
+    {
+        $apar = Apar::create($this->payload([
+            'jadwal' => '2026-11-17',
+            'masa' => 6,
+        ]));
+
+        $this->assertSame('2027-05-17', $apar->expired);
     }
 }

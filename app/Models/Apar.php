@@ -29,6 +29,7 @@ class Apar extends Model
             return null;
         }
 
-        return $this->jadwal->copy()->addYears((int) ($this->masa ?? 0))->format('Y-m-d');
+        // masa dalam bulan (sejak migrasi convert_apars_masa_years_to_months).
+        return $this->jadwal->copy()->addMonthsNoOverflow((int) ($this->masa ?? 0))->format('Y-m-d');
     }
 }

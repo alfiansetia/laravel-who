@@ -47,7 +47,7 @@ const exportRows = computed(() =>
     query.rows.value.map((r) => ({
         area: r.area ?? '',
         jadwal: r.jadwal ?? '',
-        masa: `${r.masa ?? 0} Tahun`,
+        masa: `${r.masa ?? 0} Bulan`,
         expired: r.expired ?? '',
         isi: `${r.isi ?? 0} Kg`,
         jenis: r.jenis ?? '',
@@ -190,7 +190,7 @@ query.fetch();
             >
                 <template #cell-area="{ row }"><b>{{ row.area }}</b></template>
                 <template #cell-jadwal="{ row }">{{ formatDate(row.jadwal) }}</template>
-                <template #cell-masa="{ row }">{{ row.masa }} Tahun</template>
+                <template #cell-masa="{ row }">{{ row.masa }} Bulan</template>
                 <template #cell-expired="{ row }">{{ formatDate(row.expired) }}</template>
                 <template #cell-isi="{ row }">{{ formatBerat(row.isi) }}</template>
                 <template #cell-jenis="{ row }">{{ row.jenis || '-' }}</template>
@@ -214,7 +214,7 @@ query.fetch();
                 <FormField label="Jadwal" required :error="errors.jadwal?.[0]">
                     <DatePicker v-model="form.jadwal" placeholder="Pilih jadwal..." />
                 </FormField>
-                <FormField label="Masa (tahun)" :error="errors.masa?.[0]">
+                <FormField label="Masa (bulan)" :error="errors.masa?.[0]">
                     <Input v-model.number="form.masa" type="number" min="0" step="1" placeholder="0" />
                 </FormField>
                 <FormField label="Isi (kg)" :error="errors.isi?.[0]">

@@ -67,9 +67,9 @@ class AparController extends Controller
     /**
      * Form pemeriksaan APAR untuk dicetak (Blade, di luar Inertia).
      * Baris tanggal pemeriksaan bulanan dari jadwal sampai expired
-     * (masa tahun x 12 bulan, inklusif di kedua ujung). Jumlah baris
+     * (masa dalam bulan, inklusif di kedua ujung). Jumlah baris
      * minimal 25 mengikuti template (row 12-36, sisanya kosong);
-     * masa lebih dari 2 tahun menambah baris manual di luar template.
+     * masa lebih dari 24 bulan menambah baris manual di luar template.
      */
     public function print(Apar $apar): View
     {
@@ -77,7 +77,7 @@ class AparController extends Controller
         $checkDates = [];
 
         if ($apar->jadwal) {
-            $totalMonths = max((int) ($apar->masa ?? 0), 0) * 12;
+            $totalMonths = max((int) ($apar->masa ?? 0), 0);
             for ($i = 0; $i <= $totalMonths; $i++) {
                 $checkDates[] = $apar->jadwal->copy()->addMonthsNoOverflow($i);
             }
