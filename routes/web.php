@@ -3,6 +3,7 @@
 use App\Http\Controllers\AklController;
 use App\Http\Controllers\AlamatBaruController;
 use App\Http\Controllers\AlamatController;
+use App\Http\Controllers\AparController;
 use App\Http\Controllers\AtkController;
 use App\Http\Controllers\BastController;
 use App\Http\Controllers\DoController;
@@ -327,6 +328,19 @@ Route::get('/product_images/{product}/download', [ProductImageController::class,
     ->name('product_images.download');
 Route::get('/product_images/{product_image}', [ProductImageController::class, 'show'])
     ->name('product_images.show');
+
+Route::get('apars', [AparController::class, 'index'])
+    ->name('apars.index');
+Route::post('apars', [AparController::class, 'store'])
+    ->name('apars.store');
+Route::delete('apars', [AparController::class, 'destroy_batch'])
+    ->name('apars.destroy_batch');
+Route::post('apars/{apar}/duplicate', [AparController::class, 'duplicate'])
+    ->name('apars.duplicate');
+Route::match(['put', 'patch'], 'apars/{apar}', [AparController::class, 'update'])
+    ->name('apars.update');
+Route::delete('apars/{apar}', [AparController::class, 'destroy'])
+    ->name('apars.destroy');
 
 Route::get('/qc-lots', [QcLotController::class, 'index'])
     ->name('qc_lots.index');

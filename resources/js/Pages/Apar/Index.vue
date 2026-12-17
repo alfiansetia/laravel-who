@@ -1,0 +1,230 @@
+<script setup>
+import { computed, ref } from 'vue';
+import { Copy, CopyPlus, Plus, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import AppLayout from '@/components/AppLayout.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import DataTable from '@/components/DataTable.vue';
+import AppModal from '@/components/AppModal.vue';
+import TableToolbar from '@/components/TableToolbar.vue';
+import FormField from '@/components/FormField.vue';
+import DatePicker from '@/components/DatePicker.vue';
+import Button from '@/components/ui/Button.vue';
+import Input from '@/components/ui/Input.vue';
+import Textarea from '@/components/ui/Textarea.vue';
+import { useTableQuery } from '@/composables/useTableQuery';
+import { useConfirm } from '@/composables/useConfirm';
+import { useToast } from '@/composables/useToast';
+import api from '@/lib/web';
+import { copyRows } from '@/lib/export';
+import { formatBerat, formatDate } from '@/lib/format';
+
+const props = defineProps({
+    title: { type: String, default: 'APAR' },
+    filters: { type: Object, default: () => ({}) },
+});
+
+const toast = useToast();
+const { confirm } = useConfirm();
+const query = useTableQuery((p) => api.get('/apars', { params: p }), {
+    search: props.filters.search ?? '',
+    page: Number(props.filters.page ?? 1),
+});
+const selected = ref([]);
+const searchBox = ref(props.filters.search ?? '');
+
+const columns = [
+    { key: 'area', label: 'Area' },
+    { key: 'jadwal', label: 'Jadwal', mono: true },
+    { key: 'masa', label: 'Masa', align: 'center' },
+    { key: 'expired', label: 'Expired', mono: true },
+    { key: 'isi', label: 'Isi', align: 'right' },
+    { key: 'jenis', label: 'Jenis' },
+    { key: 'desc', label: 'Deskripsi', wrap: true, maxWidth: '260px' },
+];
+const perPageOptions = [10, 25, 50, 100, 200];
+
+const exportRows = computed(() =>
+    query.rows.value.map((r) => ({
+        area: r.area ?? '',
+        jadwal: r.jadwal ?? '',
+        masa: `${r.masa ?? 0} Tahun`,
+        expired: r.expired ?? '',
+        isi: `${r.isi ?? 0} Kg`,
+        jenis: r.jenis ?? '',
+        desc: r.desc ?? '',
+    })),
+);
+
+const modalOpen = ref(false);
+const isEdit = ref(false);
+const editId = ref(null);
+const form = ref(emptyForm());
+const errors = ref({});
+
+function emptyForm() {
+    return { area: '', jadwal: '', masa: 0, isi: 0, jenis: '', desc: '' };
+}
+
+function openAdd() {
+    isEdit.value = false;
+    editId.value = null;
+    form.value = emptyForm();
+    errors.value = {};
+    modalOpen.value = true;
+}
+
+function openEdit(row) {
+    isEdit.value = true;
+    editId.value = row.id;
+    form.value = {
+        area: row.area ?? '',
+        jadwal: row.jadwal ?? '',
+        masa: row.masa ?? '',
+        isi: row.isi ?? '',
+        jenis: row.jenis ?? '',
+        desc: row.desc ?? '',
+    };
+    errors.value = {};
+    modalOpen.value = true;
+}
+
+async function save() {
+    errors.value = {};
+    try {
+        if (isEdit.value) {
+            await api.put(`/apars/${editId.value}`, { ...form.value }, { block: true, silent: true });
+            toast.success('APAR diperbarui.');
+        } else {
+            await api.post('/apars', { ...form.value }, { block: true, silent: true });
+            toast.success('APAR ditambahkan.');
+        }
+        modalOpen.value = false;
+        query.fetch();
+    } catch (e) {
+        if (e.response?.status === 422) {
+            errors.value = e.response.data?.errors ?? {};
+            toast.error(e.response.data?.message ?? 'Periksa kembali isian APAR.');
+        } else {
+            toast.error(e.response?.data?.message ?? 'Gagal menyimpan APAR.');
+        }
+    }
+}
+
+async function duplicateRow(row) {
+    const ok = await confirm({
+        title: 'Duplikasi APAR?',
+        message: `Salin data APAR di ${row.area}.`,
+        confirmText: 'Ya, duplikasi',
+    });
+    if (!ok) {
+        return;
+    }
+    try {
+        await api.post(`/apars/${row.id}/duplicate`, {}, { block: true, silent: true });
+        toast.success('APAR diduplikasi.');
+        query.fetch();
+    } catch (e) {
+        toast.error(e.response?.data?.message ?? 'Gagal menduplikasi APAR.');
+    }
+}
+
+async function deleteBatch() {
+    if (selected.value.length === 0) {
+        toast.warning('Pilih minimal 1 data untuk dihapus.');
+        return;
+    }
+    const ok = await confirm({
+        title: `Hapus ${selected.value.length} APAR?`,
+        message: 'Data yang dihapus tidak dapat dikembalikan.',
+        confirmText: 'Ya, hapus',
+        tone: 'destructive',
+    });
+    if (!ok) {
+        return;
+    }
+    try {
+        await api.delete('/apars', { data: { ids: selected.value.map(Number) }, block: true, silent: true });
+        toast.success('APAR dihapus.');
+        selected.value = [];
+        query.fetch();
+    } catch (e) {
+        toast.error(e.response?.data?.message ?? 'Gagal menghapus APAR.');
+    }
+}
+
+query.fetch();
+</script>
+
+<template>
+    <AppLayout>
+        <PageHeader :title="title">
+            <template #actions>
+                <Button variant="outline" size="sm" @click="copyRows(exportRows, ['area', 'jadwal', 'masa', 'expired', 'isi', 'jenis', 'desc'], 'APAR')"><Copy /> Salin</Button>
+                <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
+            </template>
+        </PageHeader>
+        <div class="space-y-4">
+            <TableToolbar v-model="searchBox" placeholder="Cari area, jenis, deskripsi..." @search="query.setSearch">
+                <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+            </TableToolbar>
+            <DataTable
+                :columns="columns"
+                :rows="query.rows.value"
+                :loading="query.loading.value"
+                :error="query.error.value"
+                :page="query.page.value"
+                :total-pages="query.totalPages.value"
+                :total="query.total.value"
+                :per-page="query.perPage.value"
+                :per-page-options="perPageOptions"
+                :selected="selected"
+                selectable
+                clickable
+                empty-title="Data APAR tidak ditemukan"
+                empty-message="Ubah kata kunci pencarian atau tambah data baru."
+                @update:page="query.setPage"
+                @update:per-page="query.setPerPage"
+                @update:selected="selected = $event"
+                @row-click="openEdit"
+            >
+                <template #cell-area="{ row }"><b>{{ row.area }}</b></template>
+                <template #cell-jadwal="{ row }">{{ formatDate(row.jadwal) }}</template>
+                <template #cell-masa="{ row }">{{ row.masa }} Tahun</template>
+                <template #cell-expired="{ row }">{{ formatDate(row.expired) }}</template>
+                <template #cell-isi="{ row }">{{ formatBerat(row.isi) }}</template>
+                <template #cell-jenis="{ row }">{{ row.jenis || '-' }}</template>
+                <template #cell-desc="{ row }">{{ row.desc || '-' }}</template>
+                <template #actions="{ row }">
+                    <Button variant="ghost" size="sm" title="Duplikasi" @click="duplicateRow(row)"><CopyPlus /></Button>
+                </template>
+            </DataTable>
+        </div>
+        <AppModal v-model:open="modalOpen" :title="isEdit ? 'Edit APAR' : 'Tambah APAR'" size="md" persistent>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <FormField label="Area" required :error="errors.area?.[0]">
+                    <Input v-model="form.area" maxlength="50" placeholder="Nama area..." />
+                </FormField>
+                <FormField label="Jenis" :error="errors.jenis?.[0]" hint="Opsional, maksimal 50 karakter.">
+                    <Input v-model="form.jenis" maxlength="50" placeholder="Jenis APAR..." />
+                </FormField>
+                <FormField label="Jadwal" required :error="errors.jadwal?.[0]">
+                    <DatePicker v-model="form.jadwal" placeholder="Pilih jadwal..." />
+                </FormField>
+                <FormField label="Masa (tahun)" :error="errors.masa?.[0]" hint="Default 0 jika kosong.">
+                    <Input v-model.number="form.masa" type="number" min="0" step="1" placeholder="0" />
+                </FormField>
+                <FormField label="Isi (kg)" :error="errors.isi?.[0]" hint="Default 0 jika kosong.">
+                    <Input v-model.number="form.isi" type="number" min="0" step="1" placeholder="0" />
+                </FormField>
+                <FormField label="Deskripsi" :error="errors.desc?.[0]" hint="Opsional, maksimal 255 karakter." class="sm:col-span-2">
+                    <Textarea v-model="form.desc" rows="2" maxlength="255" placeholder="Deskripsi APAR..." />
+                </FormField>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="modalOpen = false">Batal</Button>
+                <Button @click="save"><Save /> Simpan</Button>
+            </template>
+        </AppModal>
+    </AppLayout>
+</template>

@@ -39,6 +39,7 @@ const INDEX = {
     kontaks: { label: 'Kontak', href: '/kontaks' },
     akls: { label: 'AKL', href: '/akls' },
     'izin-edars': { label: 'Data Izin Edar', href: '/izin-edars' },
+    apars: { label: 'APAR', href: '/apars' },
     atk: { label: 'Data ATK', href: '/atk' },
     'atk-import': { label: 'Import Data ATK', href: '/atk-import' },
     'atk-trx': { label: 'Transaksi ATK', href: '/atk-trx' },
