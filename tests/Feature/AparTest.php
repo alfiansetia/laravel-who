@@ -233,4 +233,76 @@ class AparTest extends TestCase
         $this->assertDatabaseMissing('apars', ['id' => $second->id]);
         $this->assertDatabaseHas('apars', ['id' => $kept->id]);
     }
+
+    public function test_print_page_renders_template_with_monthly_check_rows(): void
+    {
+        $apar = Apar::create($this->payload([
+            'area' => 'Gudang C01',
+            'jadwal' => '2026-11-17',
+            'masa' => 2,
+        ]));
+
+        $response = $this->get(route('apars.print', $apar));
+
+        $response->assertOk()
+            ->assertSee('FORM PEMERIKSAAN ALAT PEMADAM API RINGAN (APAR)')
+            ->assertSee('Lokasi APAR')
+            ->assertSee('Gudang C01')
+            ->assertSee('Tanggal Kadaluarsa APAR')
+            ->assertSee('17/11/2026 - 17/11/2028')
+            ->assertSee('Kondisi Luar Tabung')
+            ->assertSee('Pin Segel')
+            ->assertSee('Nozzole')
+            ->assertSee('Dikocok')
+            ->assertSee('Diperiksa Oleh')
+            ->assertSee('17/12/2026')
+            ->assertSee('Pastikan jarum Manometer di zona hijau')
+            ->assertSee('FORM/GA/019/23')
+            ->assertSee('master/apar/images/manometer.png', false)
+            ->assertSee('master/apar/images/logo.png', false);
+
+        // masa 2 tahun = 25 baris (bulan ke-0 s/d ke-24) x 11 kolom;
+        // tanggal terakhir hanya muncul di baris terakhir dan di rentang kadaluarsa.
+        $this->assertSame(2, substr_count($response->getContent(), '17/11/2028'));
+        $this->assertSame(275, substr_count($response->getContent(), '<td>'));
+    }
+
+    public function test_print_page_rows_stop_at_expired_date(): void
+    {
+        $apar = Apar::create($this->payload([
+            'jadwal' => '2026-11-17',
+            'masa' => 1,
+        ]));
+
+        $response = $this->get(route('apars.print', $apar));
+
+        $response->assertOk()
+            ->assertSee('17/11/2026 - 17/11/2027')
+            ->assertDontSee('17/12/2027');
+
+        // masa 1 tahun = 13 baris bertanggal; tanggal kadaluarsa muncul 2x
+        // (rentang + baris terakhir). Baris tabel tetap 25 mengikuti template
+        // (sisanya kosong, tidak dikurangi).
+        $this->assertSame(2, substr_count($response->getContent(), '17/11/2027'));
+        $this->assertSame(275, substr_count($response->getContent(), '<td>'));
+    }
+
+    public function test_print_page_extends_rows_when_masa_over_two_years(): void
+    {
+        $apar = Apar::create($this->payload([
+            'jadwal' => '2026-11-17',
+            'masa' => 3,
+        ]));
+
+        $response = $this->get(route('apars.print', $apar));
+
+        $response->assertOk()
+            ->assertSee('17/11/2026 - 17/11/2029')
+            ->assertDontSee('17/12/2029');
+
+        // masa 3 tahun = 37 baris (ditambah manual melewati 25 baris template)
+        // x 11 kolom; tanggal kadaluarsa muncul 2x (rentang + baris terakhir).
+        $this->assertSame(2, substr_count($response->getContent(), '17/11/2029'));
+        $this->assertSame(407, substr_count($response->getContent(), '<td>'));
+    }
 }

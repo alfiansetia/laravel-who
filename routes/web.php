@@ -338,6 +338,8 @@ Route::delete('apars', [AparController::class, 'destroy_batch'])
     ->name('apars.destroy_batch');
 Route::post('apars/{apar}/duplicate', [AparController::class, 'duplicate'])
     ->name('apars.duplicate');
+Route::get('apars/{apar}/print', [AparController::class, 'print'])
+    ->name('apars.print');
 Route::match(['put', 'patch'], 'apars/{apar}', [AparController::class, 'update'])
     ->name('apars.update');
 Route::delete('apars/{apar}', [AparController::class, 'destroy'])

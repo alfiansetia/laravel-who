@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Copy, CopyPlus, Plus, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { Copy, CopyPlus, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -196,7 +196,10 @@ query.fetch();
                 <template #cell-jenis="{ row }">{{ row.jenis || '-' }}</template>
                 <template #cell-desc="{ row }">{{ row.desc || '-' }}</template>
                 <template #actions="{ row }">
-                    <Button variant="ghost" size="sm" title="Duplikasi" @click="duplicateRow(row)"><CopyPlus /></Button>
+                    <div class="flex justify-end gap-1" @click.stop>
+                        <Button variant="ghost" size="sm" as="a" title="Cetak form pemeriksaan" :href="`/apars/${row.id}/print`" target="_blank" rel="noopener"><Printer /></Button>
+                        <Button variant="ghost" size="sm" title="Duplikasi" @click="duplicateRow(row)"><CopyPlus /></Button>
+                    </div>
                 </template>
             </DataTable>
         </div>

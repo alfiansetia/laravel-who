@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Apar;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -60,6 +62,30 @@ class AparController extends Controller
             'title' => 'APAR',
             'filters' => $request->only(['search', 'page']),
         ]);
+    }
+
+    /**
+     * Form pemeriksaan APAR untuk dicetak (Blade, di luar Inertia).
+     * Baris tanggal pemeriksaan bulanan dari jadwal sampai expired
+     * (masa tahun x 12 bulan, inklusif di kedua ujung). Jumlah baris
+     * minimal 25 mengikuti template (row 12-36, sisanya kosong);
+     * masa lebih dari 2 tahun menambah baris manual di luar template.
+     */
+    public function print(Apar $apar): View
+    {
+        $expired = $apar->expired ? Carbon::parse($apar->expired) : null;
+        $checkDates = [];
+
+        if ($apar->jadwal) {
+            $totalMonths = max((int) ($apar->masa ?? 0), 0) * 12;
+            for ($i = 0; $i <= $totalMonths; $i++) {
+                $checkDates[] = $apar->jadwal->copy()->addMonthsNoOverflow($i);
+            }
+        }
+
+        $totalRows = max(count($checkDates), 25);
+
+        return view('apar.print', compact('apar', 'checkDates', 'expired', 'totalRows'));
     }
 
     public function store(Request $request): JsonResponse|RedirectResponse
