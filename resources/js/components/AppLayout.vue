@@ -14,10 +14,7 @@ import {
     ClipboardCheck,
     Truck,
     FileText,
-    ListOrdered,
-    Layers,
     ShoppingCart,
-    Store,
     X,
 } from '@lucide/vue';
 import AuthModal from '@/components/AuthModal.vue';
@@ -72,10 +69,7 @@ const mainLinks = [
     { label: 'QC', route: 'qc.index', match: 'qc.*', icon: ClipboardCheck },
     { label: 'Alamat Baru', route: 'alamat_baru.index', match: 'alamat_baru.*', icon: Truck },
     { label: 'BAST', route: 'basts.index', match: 'basts.*', icon: FileText },
-    { label: 'PL', route: 'packs.index', match: 'packs.*', icon: ListOrdered },
-    { label: 'SOP', route: 'sops.index', match: 'sops.*', icon: Layers },
     { label: 'SO', route: 'so.index', match: 'so.*', icon: ShoppingCart },
-    { label: 'Vendor', route: 'vendors.index', match: 'vendors.*', icon: Store },
 ];
 
 const odooLinks = [
