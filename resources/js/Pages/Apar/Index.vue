@@ -35,12 +35,43 @@ const searchBox = ref(props.filters.search ?? '');
 const columns = [
     { key: 'area', label: 'Area' },
     { key: 'jadwal', label: 'Jadwal', mono: true },
-    { key: 'masa', label: 'Masa', align: 'center' },
+    { key: 'masa', label: 'Masa', align: 'center', sortable: false },
     { key: 'expired', label: 'Expired', mono: true },
-    { key: 'isi', label: 'Isi', align: 'right' },
-    { key: 'jenis', label: 'Jenis' },
-    { key: 'desc', label: 'Deskripsi', wrap: true, maxWidth: '260px' },
+    { key: 'isi', label: 'Isi', align: 'right', sortable: false },
+    { key: 'jenis', label: 'Jenis', sortable: false },
+    { key: 'desc', label: 'Deskripsi', wrap: true, maxWidth: '260px', sortable: false },
 ];
+
+// Default urut area (dari API); klik header Area/Jadwal/Expired untuk sort.
+const sortState = ref({ key: 'area', dir: 'asc' });
+
+function onSort(key) {
+    if (sortState.value.key === key) {
+        sortState.value.dir = sortState.value.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+        sortState.value = { key, dir: 'asc' };
+    }
+    query.setFilters({ sort: sortState.value.key, direction: sortState.value.dir });
+}
+
+// Merah bila sudah expired, kuning bila kurang dari 3 bulan lagi.
+function expiredClass(value) {
+    if (!value) {
+        return '';
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(`${value}T00:00:00`);
+    if (Number.isNaN(exp.getTime())) {
+        return '';
+    }
+    if (exp < today) {
+        return 'font-semibold text-red-600';
+    }
+    const limit = new Date(today);
+    limit.setMonth(limit.getMonth() + 3);
+    return exp < limit ? 'font-semibold text-amber-600' : '';
+}
 const perPageOptions = [10, 25, 50, 100, 200];
 
 // Kelipatan 12 bulan penuh ditulis tahun (12 -> 1 Tahun); selain itu tetap
@@ -192,18 +223,20 @@ query.fetch();
                 :per-page-options="perPageOptions"
                 :selected="selected"
                 selectable
+                sortable
                 clickable
                 empty-title="Data APAR tidak ditemukan"
                 empty-message="Ubah kata kunci pencarian atau tambah data baru."
                 @update:page="query.setPage"
                 @update:per-page="query.setPerPage"
                 @update:selected="selected = $event"
+                @sort="onSort"
                 @row-click="openEdit"
             >
                 <template #cell-area="{ row }"><b>{{ row.area }}</b></template>
                 <template #cell-jadwal="{ row }">{{ formatDate(row.jadwal) }}</template>
                 <template #cell-masa="{ row }">{{ formatMasa(row.masa) }}</template>
-                <template #cell-expired="{ row }">{{ formatDate(row.expired) }}</template>
+                <template #cell-expired="{ row }"><span :class="expiredClass(row.expired)">{{ formatDate(row.expired) }}</span></template>
                 <template #cell-isi="{ row }">{{ formatBerat(row.isi) }}</template>
                 <template #cell-jenis="{ row }">{{ row.jenis || '-' }}</template>
                 <template #cell-desc="{ row }">{{ row.desc || '-' }}</template>

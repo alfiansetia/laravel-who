@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,6 +47,22 @@ class AparController extends Controller
             }
 
             $total = (clone $query)->count();
+
+            // Default urut area; kolom tabel bisa di-sort via sort/direction.
+            // expired adalah kolom hitungan (jadwal + masa bulan), bukan kolom DB.
+            $sort = (string) $request->input('sort', '');
+            $direction = strtolower((string) $request->input('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+            if (in_array($sort, ['area', 'jadwal', 'masa', 'isi', 'jenis'], true)) {
+                $query->orderBy($sort, $direction);
+            } elseif ($sort === 'expired') {
+                $expiredExpression = DB::connection()->getDriverName() === 'sqlite'
+                    ? "date(jadwal, '+' || masa || ' months')"
+                    : 'date_add(jadwal, interval masa month)';
+                $query->orderByRaw("({$expiredExpression}) {$direction}");
+            } else {
+                $query->orderBy('area');
+            }
 
             $data = $query->orderBy('jadwal')
                 ->orderBy('id')

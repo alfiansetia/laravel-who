@@ -70,6 +70,48 @@ class AparTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
+    public function test_index_json_defaults_to_area_order_and_supports_sorting(): void
+    {
+        $kantor = Apar::create($this->payload([
+            'area' => 'Kantor',
+            'jadwal' => '2026-06-01',
+            'masa' => 1,
+        ]));
+        $gudang = Apar::create($this->payload([
+            'area' => 'Gudang',
+            'jadwal' => '2026-01-01',
+            'masa' => 12,
+        ]));
+
+        // Default: urut area (Gudang sebelum Kantor).
+        $this->getJson('/apars')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $gudang->id)
+            ->assertJsonPath('data.1.id', $kantor->id);
+
+        // Sort expired asc: Kantor (2026-07-01) sebelum Gudang (2027-01-01),
+        // berbeda dengan urutan jadwal maupun area.
+        $this->getJson('/apars?sort=expired&direction=asc')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kantor->id)
+            ->assertJsonPath('data.0.expired', '2026-07-01')
+            ->assertJsonPath('data.1.id', $gudang->id);
+
+        $this->getJson('/apars?sort=expired&direction=desc')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $gudang->id);
+
+        // Sort jadwal desc: Kantor (2026-06-01) pertama.
+        $this->getJson('/apars?sort=jadwal&direction=desc')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $kantor->id);
+
+        // Sort tidak dikenal: fallback ke urutan area, bukan error.
+        $this->getJson('/apars?sort=tidak_ada&direction=xyz')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $gudang->id);
+    }
+
     public function test_home_lists_apar_menu(): void
     {
         $this->get(route('home'))
