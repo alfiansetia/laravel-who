@@ -58,8 +58,8 @@ class PestControlTest extends TestCase
 
     public function test_index_json_supports_search_and_pagination(): void
     {
-        PestControl::create($this->payload(['date' => '2026-12-10', 'area' => 'Gudang A']));
-        PestControl::create($this->payload(['date' => '2026-12-17', 'area' => 'Kantor', 'desc' => 'Pembersihan kantor']));
+        $oldest = PestControl::create($this->payload(['date' => '2026-12-10', 'area' => 'Gudang A']));
+        $kantor = PestControl::create($this->payload(['date' => '2026-12-17', 'area' => 'Kantor', 'desc' => 'Pembersihan kantor']));
 
         $this->getJson('/pest-controls?search=Gudang')
             ->assertOk()
@@ -74,6 +74,17 @@ class PestControlTest extends TestCase
             ->assertJsonPath('data.0.date', '2026-12-17')
             ->assertJsonPath('total_pages', 2)
             ->assertJsonCount(1, 'data');
+
+        // Tanggal sama: id terbaru (desc) muncul pertama.
+        $newestSameDate = PestControl::create($this->payload(['date' => '2026-12-17', 'area' => 'Kantor', 'desc' => 'Inspeksi kedua']));
+
+        $this->getJson('/pest-controls')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $newestSameDate->id)
+            ->assertJsonPath('data.0.date', '2026-12-17')
+            ->assertJsonPath('data.1.id', $kantor->id)
+            ->assertJsonPath('data.2.id', $oldest->id)
+            ->assertJsonPath('data.2.date', '2026-12-10');
     }
 
     public function test_home_lists_pest_control_menu(): void

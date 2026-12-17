@@ -47,6 +47,7 @@ class PestControlController extends Controller
 
             $total = (clone $query)->count();
 
+            // Terbaru dulu: tanggal desc, lalu id desc (tie-break tanggal sama).
             $data = $query->orderByDesc('date')
                 ->orderByDesc('id')
                 ->offset(($page - 1) * $perPage)
