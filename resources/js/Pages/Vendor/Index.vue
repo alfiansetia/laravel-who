@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Copy, Pencil, Plus, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { Copy, Plus, RefreshCw, Save, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -9,6 +9,7 @@ import TableToolbar from '@/components/TableToolbar.vue';
 import FormField from '@/components/FormField.vue';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
+import Textarea from '@/components/ui/Textarea.vue';
 import { useTableQuery } from '@/composables/useTableQuery';
 import { useConfirm } from '@/composables/useConfirm';
 import { useToast } from '@/composables/useToast';
@@ -93,19 +94,6 @@ async function saveForm() {
         toast.error(e.response?.data?.message ?? 'Gagal menyimpan vendor.');
     }
 }
-async function deleteRow(row) {
-    const ok = await confirm({ title: 'Hapus vendor?', message: row.name ?? '', confirmText: 'Ya, hapus', tone: 'destructive' });
-    if (!ok) {
-        return;
-    }
-    try {
-        await api.delete(`/vendors/${row.id}`, { block: true });
-        toast.success('Vendor dihapus.');
-        query.fetch();
-    } catch (e) {
-        toast.error(e.response?.data?.message ?? 'Gagal menghapus vendor.');
-    }
-}
 async function deleteBatch() {
     if (selected.value.length === 0) {
         toast.warning('Pilih minimal 1 vendor untuk dihapus.');
@@ -164,12 +152,6 @@ query.fetch();
                 <template #cell-name="{ row }"><b>{{ row.name }}</b></template>
                 <template #cell-desc="{ row }">{{ row.desc || '-' }}</template>
                 <template #cell-packs_count="{ row }">{{ row.packs_count ?? 0 }}</template>
-                <template #actions="{ row }">
-                    <div class="flex justify-end gap-1">
-                        <Button variant="ghost" size="sm" title="Edit" @click="openEdit(row)"><Pencil /></Button>
-                        <Button variant="ghost" size="sm" title="Hapus" @click="deleteRow(row)"><Trash2 /></Button>
-                    </div>
-                </template>
             </DataTable>
         </div>
 
@@ -179,7 +161,7 @@ query.fetch();
                     <Input v-model="form.name" placeholder="Nama vendor..." />
                 </FormField>
                 <FormField label="Deskripsi" :error="errors.desc?.[0]">
-                    <Input v-model="form.desc" placeholder="Keterangan (opsional)..." />
+                    <Textarea v-model="form.desc" rows="2" placeholder="Keterangan (opsional)..." />
                 </FormField>
             </div>
             <template #footer>
