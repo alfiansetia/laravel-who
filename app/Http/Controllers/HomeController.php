@@ -44,6 +44,7 @@ class HomeController extends Controller
                     ['route' => 'kargan_units.index', 'icon' => 'FileBadge', 'title' => 'Kargan Unit', 'desc' => 'Generate kartu garansi per SN'],
                     ['route' => 'atk.index', 'icon' => 'PenTool', 'title' => 'ATK', 'desc' => 'Inventaris alat tulis kantor'],
                     ['route' => 'apars.index', 'icon' => 'FireExtinguisher', 'title' => 'APAR', 'desc' => 'Manajemen alat pemadam api ringan'],
+                    ['route' => 'pest_controls.index', 'icon' => 'Bug', 'title' => 'Pest Control', 'desc' => 'Catatan pengendalian hama'],
                     ['route' => 'product_images.index', 'icon' => 'Image', 'title' => 'Images', 'desc' => 'Gallery foto produk'],
                     ['route' => 'qc_lots.index', 'icon' => 'PackageSearch', 'title' => 'QC Lot', 'desc' => 'Pengecekan lot QC'],
                     ['route' => 'problems.index', 'icon' => 'CircleAlert', 'title' => 'Problem', 'desc' => 'Manajemen masalah produk'],

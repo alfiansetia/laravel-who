@@ -40,6 +40,7 @@ const INDEX = {
     akls: { label: 'AKL', href: '/akls' },
     'izin-edars': { label: 'Data Izin Edar', href: '/izin-edars' },
     apars: { label: 'APAR', href: '/apars' },
+    'pest-controls': { label: 'Pest Control', href: '/pest-controls' },
     atk: { label: 'Data ATK', href: '/atk' },
     'atk-import': { label: 'Import Data ATK', href: '/atk-import' },
     'atk-trx': { label: 'Transaksi ATK', href: '/atk-trx' },

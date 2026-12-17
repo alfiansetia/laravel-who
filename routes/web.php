@@ -22,6 +22,7 @@ use App\Http\Controllers\LndController;
 use App\Http\Controllers\LotController;
 use App\Http\Controllers\NotificationHistoryController;
 use App\Http\Controllers\PackController;
+use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\POController;
 use App\Http\Controllers\ProblemController;
 use App\Http\Controllers\ProductController;
@@ -341,6 +342,19 @@ Route::match(['put', 'patch'], 'apars/{apar}', [AparController::class, 'update']
     ->name('apars.update');
 Route::delete('apars/{apar}', [AparController::class, 'destroy'])
     ->name('apars.destroy');
+
+Route::get('pest-controls', [PestControlController::class, 'index'])
+    ->name('pest_controls.index');
+Route::post('pest-controls', [PestControlController::class, 'store'])
+    ->name('pest_controls.store');
+Route::delete('pest-controls', [PestControlController::class, 'destroy_batch'])
+    ->name('pest_controls.destroy_batch');
+Route::get('pest-controls/{pest_control}', [PestControlController::class, 'show'])
+    ->name('pest_controls.show');
+Route::match(['put', 'patch'], 'pest-controls/{pest_control}', [PestControlController::class, 'update'])
+    ->name('pest_controls.update');
+Route::delete('pest-controls/{pest_control}', [PestControlController::class, 'destroy'])
+    ->name('pest_controls.destroy');
 
 Route::get('/qc-lots', [QcLotController::class, 'index'])
     ->name('qc_lots.index');

@@ -29,6 +29,7 @@
 | `StatusBadge.vue` | Pengganti badge status acak. Props: `status`. Map warna + ikon Lucide terpusat. Tambah status baru = edit file ini, bukan di page. |
 | `EmptyState.vue` | Props: `icon`, `title`, `message`, `action`. Dipakai tabel kosong, hasil search nol, error fetch. |
 | `DatePicker.vue` | Satu picker project-wide (pengganti flatpickr mentah). Format tampil `d M Y`, emit `Y-m-d`. Butuh jam → `DateTimePicker.vue` (kalender + jam, v-model `YYYY-MM-DDTHH:mm`, emit `change`). |
+| `FileInput.vue` | Input file tunggal dropzone (ekstrak pola `Pages/Akl/Form.vue`): tarik-&-letakkan / klik / keyboard, validasi `accept` + `maxSize` (toast via `useToast`), chip file terpilih (nama + ukuran + hapus). Props: `v-model` (`File\|null`), `accept`, `acceptLabel`, `maxSize` (default 20MB), `disabled`. Dipakai PestControl; Akl/AtkImport/ProductImage masih inline dan boleh migrasi bertahap ke komponen ini. |
 
 ## C. Interaksi
 
