@@ -7,9 +7,13 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AparController extends Controller
 {
@@ -73,6 +77,46 @@ class AparController extends Controller
      */
     public function print(Apar $apar): View
     {
+        $forms = [$this->printData($apar)];
+
+        return view('apar.print', compact('forms'));
+    }
+
+    /**
+     * Cetak bulk: satu halaman print berisi form tiap APAR terpilih
+     * (urutan mengikuti ids pada URL), tiap form mulai halaman baru.
+     */
+    public function printBulk(Request $request): View|RedirectResponse
+    {
+        $ids = $this->selectedIds($request);
+
+        if ($ids->isEmpty()) {
+            return redirect()->route('apars.index')
+                ->with('error', 'Pilih minimal 1 data APAR untuk dicetak.');
+        }
+
+        if ($ids->count() > 200) {
+            return redirect()->route('apars.index')
+                ->with('error', 'Maksimal 200 data APAR untuk satu kali cetak.');
+        }
+
+        $records = $this->aparsInIdOrder($ids);
+
+        if ($records->isEmpty()) {
+            return redirect()->route('apars.index')
+                ->with('error', 'Data APAR tidak ditemukan.');
+        }
+
+        $forms = $records->map(fn (Apar $apar) => $this->printData($apar))->all();
+
+        return view('apar.print', compact('forms'));
+    }
+
+    /**
+     * @return array{apar: Apar, expired: Carbon|null, checkDates: array<int, Carbon>, totalRows: int}
+     */
+    private function printData(Apar $apar): array
+    {
         $expired = $apar->expired ? Carbon::parse($apar->expired) : null;
         $checkDates = [];
 
@@ -85,7 +129,136 @@ class AparController extends Controller
 
         $totalRows = max(count($checkDates), 25);
 
-        return view('apar.print', compact('apar', 'checkDates', 'expired', 'totalRows'));
+        return compact('apar', 'expired', 'checkDates', 'totalRows');
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    private function selectedIds(Request $request): Collection
+    {
+        return collect(explode(',', (string) $request->query('ids', '')))
+            ->map(fn ($value) => (int) trim($value))
+            ->filter(fn ($value) => $value > 0)
+            ->unique()
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, int>  $ids
+     * @return Collection<int, Apar>
+     */
+    private function aparsInIdOrder(Collection $ids): Collection
+    {
+        return Apar::whereIn('id', $ids)->get()
+            ->sortBy(fn (Apar $apar) => $ids->search($apar->id))
+            ->values();
+    }
+
+    /**
+     * Download Excel bulk: satu workbook dari template master_apar.xlsx,
+     * satu sheet per APAR terpilih (urutan mengikuti ids pada URL).
+     * Template di-load read-only dan tidak pernah diubah di disk.
+     */
+    public function exportExcel(Request $request): RedirectResponse|BinaryFileResponse
+    {
+        $ids = $this->selectedIds($request);
+
+        if ($ids->isEmpty()) {
+            return redirect()->route('apars.index')
+                ->with('error', 'Pilih minimal 1 data APAR untuk diunduh.');
+        }
+
+        if ($ids->count() > 200) {
+            return redirect()->route('apars.index')
+                ->with('error', 'Maksimal 200 data APAR untuk satu kali download.');
+        }
+
+        $records = $this->aparsInIdOrder($ids);
+
+        if ($records->isEmpty()) {
+            return redirect()->route('apars.index')
+                ->with('error', 'Data APAR tidak ditemukan.');
+        }
+
+        $templatePath = public_path('master/apar/master_apar.xlsx');
+        if (! is_file($templatePath)) {
+            abort(500, 'Template master_apar.xlsx tidak ditemukan.');
+        }
+
+        $workbook = IOFactory::load($templatePath);
+        $templateSheet = $workbook->getSheet(0);
+        $usedTitles = [];
+
+        foreach ($records as $index => $record) {
+            // Sheet pertama memakai sheet template apa adanya; sheet
+            // berikutnya copy() dari template yang masih murni di
+            // workbook yang sama agar style/gambar ikut terbawa.
+            $sheet = $index === 0 ? $templateSheet : $templateSheet->copy();
+            $sheet->setTitle($this->sheetTitle($record, $usedTitles));
+            if ($index > 0) {
+                $workbook->addSheet($sheet);
+            }
+
+            $sheet->setCellValue('E7', $record->lokasi);
+
+            $expiredAt = $record->expired ? Carbon::parse($record->expired) : null;
+            $sheet->setCellValue('E8', $record->jadwal && $expiredAt
+                ? $record->jadwal->format('d/m/Y').' - '.$expiredAt->format('d/m/Y')
+                : '');
+
+            $totalMonths = max((int) ($record->masa ?? 0), 0);
+
+            // Baris template berborder sampai row 36; masa > 24 bulan
+            // menambah baris manual dengan style border yang sama.
+            for ($excelRow = 37; $excelRow <= 12 + $totalMonths; $excelRow++) {
+                foreach (range('A', 'K') as $column) {
+                    $sheet->duplicateStyle($sheet->getStyle($column.'36'), $column.$excelRow);
+                }
+            }
+
+            if ($record->jadwal) {
+                for ($i = 0; $i <= $totalMonths; $i++) {
+                    $excelRow = 12 + $i;
+                    $sheet->setCellValue('A'.$excelRow, $i + 1);
+                    $sheet->setCellValue('B'.$excelRow, $record->jadwal->copy()->addMonthsNoOverflow($i)->format('d/m/Y'));
+                }
+            }
+        }
+
+        $tempPath = tempnam(sys_get_temp_dir(), 'apar-excel-');
+        (new XlsxWriter($workbook))->save($tempPath);
+
+        return response()->download($tempPath, 'pemeriksaan-apar-'.now()->format('YmdHis').'.xlsx')
+            ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Nama sheet dari area: karakter terlarang Excel (\ / ? * [ ] :)
+     * diganti _, dipotong maks 31 karakter, dan dibuat unik dengan
+     * sufiks " (2)", " (3)", dst bila area sama.
+     *
+     * @param  array<string, bool>  $usedTitles
+     */
+    private function sheetTitle(Apar $apar, array &$usedTitles): string
+    {
+        $title = trim(str_replace(['\\', '/', '?', '*', '[', ']', ':'], '_', $apar->area ?? ''), "' ");
+        if ($title === '') {
+            $title = 'APAR '.$apar->id;
+        }
+        $title = mb_substr($title, 0, 31);
+
+        $base = $title;
+        $suffixNumber = 2;
+        while (isset($usedTitles[mb_strtolower($title)])) {
+            $suffix = ' ('.$suffixNumber.')';
+            $title = mb_substr($base, 0, 31 - mb_strlen($suffix)).$suffix;
+            $suffixNumber++;
+        }
+
+        $usedTitles[mb_strtolower($title)] = true;
+
+        return $title;
     }
 
     public function store(Request $request): JsonResponse|RedirectResponse

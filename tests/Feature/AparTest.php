@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Apar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class AparTest extends TestCase
@@ -240,6 +242,7 @@ class AparTest extends TestCase
             'area' => 'Gudang C01',
             'jadwal' => '2026-11-17',
             'masa' => 24,
+            'jenis' => 'CO2',
         ]));
 
         $response = $this->get(route('apars.print', $apar));
@@ -247,7 +250,7 @@ class AparTest extends TestCase
         $response->assertOk()
             ->assertSee('FORM PEMERIKSAAN ALAT PEMADAM API RINGAN (APAR)')
             ->assertSee('Lokasi APAR')
-            ->assertSee('Gudang C01')
+            ->assertSee(': Gudang C01 (CO2)')
             ->assertSee('Tanggal Kadaluarsa APAR')
             ->assertSee('17/11/2026 - 17/11/2028')
             ->assertSee('Kondisi Luar Tabung')
@@ -314,5 +317,137 @@ class AparTest extends TestCase
         ]));
 
         $this->assertSame('2027-05-17', $apar->expired);
+    }
+
+    public function test_export_excel_creates_one_sheet_per_selected_apar(): void
+    {
+        $first = Apar::create($this->payload([
+            'area' => 'Gudang C01',
+            'jadwal' => '2026-11-17',
+            'masa' => 24,
+        ]));
+        $second = Apar::create($this->payload([
+            'area' => 'Gudang C01',
+            'jadwal' => '2026-11-17',
+            'masa' => 6,
+            'jenis' => null,
+        ]));
+
+        // Urutan sheet mengikuti ids pada URL (second dulu).
+        $response = $this->get('/apars/export-excel?ids='.$second->id.','.$first->id);
+
+        $response->assertOk();
+        $this->assertInstanceOf(BinaryFileResponse::class, $response->baseResponse);
+
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $workbook = IOFactory::load($path);
+
+            // Area sama -> judul sheet kedua dibuat unik.
+            $this->assertSame(['Gudang C01', 'Gudang C01 (2)'], $workbook->getSheetNames());
+
+            $sheetOne = $workbook->getSheet(0);
+            // Jenis null -> lokasi cukup area saja.
+            $this->assertSame('Gudang C01', $sheetOne->getCell('E7')->getValue());
+            $this->assertSame('17/11/2026 - 17/05/2027', $sheetOne->getCell('E8')->getValue());
+            $this->assertSame(1, $sheetOne->getCell('A12')->getValue());
+            $this->assertSame('17/11/2026', $sheetOne->getCell('B12')->getValue());
+            $this->assertSame(7, $sheetOne->getCell('A18')->getValue());
+            $this->assertSame('17/05/2027', $sheetOne->getCell('B18')->getValue());
+            $this->assertNull($sheetOne->getCell('A19')->getValue());
+            $this->assertCount(4, $sheetOne->getDrawingCollection());
+
+            $sheetTwo = $workbook->getSheet(1);
+            $this->assertSame('Gudang C01 (Powder)', $sheetTwo->getCell('E7')->getValue());
+            $this->assertSame('17/11/2026 - 17/11/2028', $sheetTwo->getCell('E8')->getValue());
+            $this->assertSame(25, $sheetTwo->getCell('A36')->getValue());
+            $this->assertSame('17/11/2028', $sheetTwo->getCell('B36')->getValue());
+            $this->assertCount(4, $sheetTwo->getDrawingCollection());
+            $this->assertSame(
+                'FORM PEMERIKSAAN ALAT PEMADAM API RINGAN (APAR)',
+                $sheetTwo->getCell('A6')->getValue()
+            );
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_export_excel_extends_rows_beyond_template(): void
+    {
+        $apar = Apar::create($this->payload([
+            'jadwal' => '2026-11-17',
+            'masa' => 36,
+        ]));
+
+        $response = $this->get(route('apars.export_excel', ['ids' => $apar->id]));
+
+        $response->assertOk();
+        $this->assertInstanceOf(BinaryFileResponse::class, $response->baseResponse);
+
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $sheet = IOFactory::load($path)->getSheet(0);
+
+            // Baris ke-37 ada di row 48 (12 + 36), melewati row 36 template,
+            // dengan border hasil duplikasi.
+            $this->assertSame(37, $sheet->getCell('A48')->getValue());
+            $this->assertSame('17/11/2029', $sheet->getCell('B48')->getValue());
+            $this->assertSame(
+                'thin',
+                $sheet->getCell('B48')->getStyle()->getBorders()->getBottom()->getBorderStyle()
+            );
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_export_excel_without_selection_redirects_with_error(): void
+    {
+        $this->get('/apars/export-excel')
+            ->assertRedirect(route('apars.index'))
+            ->assertSessionHas('error', 'Pilih minimal 1 data APAR untuk diunduh.');
+    }
+
+    public function test_print_bulk_renders_each_selected_apar_as_own_form(): void
+    {
+        $first = Apar::create($this->payload([
+            'area' => 'Gudang C01',
+            'jadwal' => '2026-11-17',
+            'masa' => 24,
+        ]));
+        $second = Apar::create($this->payload([
+            'area' => 'Kantor',
+            'jadwal' => '2026-11-17',
+            'masa' => 6,
+            'jenis' => null,
+        ]));
+
+        // Urutan form mengikuti ids pada URL (second dulu).
+        $response = $this->get('/apars/print-bulk?ids='.$second->id.','.$first->id);
+
+        $response->assertOk()
+            ->assertSee(': Kantor')
+            ->assertDontSee(': Kantor (')
+            ->assertSee(': Gudang C01 (Powder)')
+            ->assertSee('17/11/2026 - 17/05/2027')
+            ->assertSee('17/11/2026 - 17/11/2028');
+
+        // Dua form dalam satu halaman, terurut sesuai ids.
+        $this->assertSame(2, substr_count($response->getContent(), 'class="page form-sheet"'));
+        $this->assertLessThan(
+            strpos($response->getContent(), ': Gudang C01'),
+            strpos($response->getContent(), ': Kantor')
+        );
+    }
+
+    public function test_print_bulk_without_selection_redirects_with_error(): void
+    {
+        $this->get('/apars/print-bulk')
+            ->assertRedirect(route('apars.index'))
+            ->assertSessionHas('error', 'Pilih minimal 1 data APAR untuk dicetak.');
     }
 }

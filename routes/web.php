@@ -340,6 +340,10 @@ Route::post('apars/{apar}/duplicate', [AparController::class, 'duplicate'])
     ->name('apars.duplicate');
 Route::get('apars/{apar}/print', [AparController::class, 'print'])
     ->name('apars.print');
+Route::get('apars/export-excel', [AparController::class, 'exportExcel'])
+    ->name('apars.export_excel');
+Route::get('apars/print-bulk', [AparController::class, 'printBulk'])
+    ->name('apars.print_bulk');
 Route::match(['put', 'patch'], 'apars/{apar}', [AparController::class, 'update'])
     ->name('apars.update');
 Route::delete('apars/{apar}', [AparController::class, 'destroy'])

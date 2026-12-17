@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Copy, CopyPlus, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { Copy, CopyPlus, FileSpreadsheet, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -43,11 +43,21 @@ const columns = [
 ];
 const perPageOptions = [10, 25, 50, 100, 200];
 
+// Kelipatan 12 bulan penuh ditulis tahun (12 -> 1 Tahun); selain itu tetap
+// bulan (18 -> 18 Bulan, bukan 1,5 Tahun).
+function formatMasa(months) {
+    const m = Number(months ?? 0);
+    if (m > 0 && m % 12 === 0) {
+        return `${m / 12} Tahun`;
+    }
+    return `${m} Bulan`;
+}
+
 const exportRows = computed(() =>
     query.rows.value.map((r) => ({
         area: r.area ?? '',
         jadwal: r.jadwal ?? '',
-        masa: `${r.masa ?? 0} Bulan`,
+        masa: formatMasa(r.masa),
         expired: r.expired ?? '',
         isi: `${r.isi ?? 0} Kg`,
         jenis: r.jenis ?? '',
@@ -160,6 +170,8 @@ query.fetch();
         <PageHeader :title="title">
             <template #actions>
                 <Button variant="outline" size="sm" @click="copyRows(exportRows, ['area', 'jadwal', 'masa', 'expired', 'isi', 'jenis', 'desc'], 'APAR')"><Copy /> Salin</Button>
+                <Button variant="outline" size="sm" as="a" :href="selected.length ? `/apars/print-bulk?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0" target="_blank" rel="noopener"><Printer /> Print Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button variant="outline" size="sm" as="a" :href="selected.length ? `/apars/export-excel?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0"><FileSpreadsheet /> Excel Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
             </template>
@@ -190,7 +202,7 @@ query.fetch();
             >
                 <template #cell-area="{ row }"><b>{{ row.area }}</b></template>
                 <template #cell-jadwal="{ row }">{{ formatDate(row.jadwal) }}</template>
-                <template #cell-masa="{ row }">{{ row.masa }} Bulan</template>
+                <template #cell-masa="{ row }">{{ formatMasa(row.masa) }}</template>
                 <template #cell-expired="{ row }">{{ formatDate(row.expired) }}</template>
                 <template #cell-isi="{ row }">{{ formatBerat(row.isi) }}</template>
                 <template #cell-jenis="{ row }">{{ row.jenis || '-' }}</template>

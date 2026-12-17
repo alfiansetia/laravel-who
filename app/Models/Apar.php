@@ -21,7 +21,20 @@ class Apar extends Model
         'isi' => 'integer',
     ];
 
-    protected $appends = ['expired'];
+    protected $appends = ['expired', 'lokasi'];
+
+    /**
+     * Label lokasi untuk form cetak: "{area} ({jenis})",
+     * jenis kosong/null cukup area saja (cth: "C01 (CO2)" / "C01").
+     */
+    public function getLokasiAttribute(): string
+    {
+        $jenis = trim((string) ($this->jenis ?? ''));
+
+        return $jenis !== ''
+            ? $this->area.' ('.$jenis.')'
+            : (string) $this->area;
+    }
 
     public function getExpiredAttribute(): ?string
     {

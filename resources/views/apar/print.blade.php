@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>APAR - {{ $apar->area }}</title>
+    <title>Form Pemeriksaan APAR{{ count($forms) === 1 ? ' - '.$forms[0]['apar']->area : '' }}</title>
     <style>
         body {
             font-family: 'Calibri', 'Arial', sans-serif;
@@ -69,7 +69,7 @@
 
         .info {
             display: grid;
-            grid-template-columns: 22.7% 8.7% 1fr;
+            grid-template-columns: 25% 1fr;
             font-size: 10pt;
             line-height: 14.1pt;
             margin-top: 2pt;
@@ -147,6 +147,14 @@
                 zoom: 0.9;
             }
 
+            .form-sheet {
+                page-break-after: always;
+            }
+
+            .form-sheet:last-child {
+                page-break-after: auto;
+            }
+
             .controls {
                 display: none !important;
             }
@@ -160,20 +168,25 @@
         <button class="btn btn-print" onclick="window.print()">Cetak</button>
     </div>
 
-    <div class="page">
+    @foreach ($forms as $form)
+        @php
+            $apar = $form['apar'];
+            $expired = $form['expired'];
+            $checkDates = $form['checkDates'];
+            $totalRows = $form['totalRows'];
+        @endphp
+    <div class="page form-sheet">
         <img class="logo" src="{{ asset('master/apar/images/logo.png') }}" alt="Mitra Asa Pratama">
 
         <h1 class="title">FORM PEMERIKSAAN ALAT PEMADAM API RINGAN (APAR)</h1>
 
         <div class="info">
             <div>Lokasi APAR</div>
-            <div>:</div>
-            <div>{{ $apar->area }}</div>
+            <div>: {{ $apar->lokasi }}</div>
         </div>
         <div class="info">
             <div>Tanggal Kadaluarsa APAR</div>
-            <div>:</div>
-            <div>{{ $apar->jadwal?->format('d/m/Y') }} - {{ $expired?->format('d/m/Y') }}</div>
+            <div>: {{ $apar->jadwal?->format('d/m/Y') }} - {{ $expired?->format('d/m/Y') }}</div>
         </div>
 
         <table class="check">
@@ -251,6 +264,7 @@
 
         <div class="footer-code">FORM/GA/019/23</div>
     </div>
+    @endforeach
 </body>
 
 </html>
