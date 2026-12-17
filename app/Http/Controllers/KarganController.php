@@ -75,6 +75,7 @@ class KarganController extends Controller
             'lastNumber' => $last ? $last->number : '-',
             'defaultDate' => now()->format('Y-m-d'),
             'picOptions' => ['Karim Ash Shidik', 'Sofyan Saputra'],
+            'defaultMasa' => Kargan::getDefaultMasaAttribute(),
         ]);
     }
 
@@ -86,8 +87,12 @@ class KarganController extends Controller
             'number' => 'required|string|max:200',
             'sn' => 'nullable|string|max:200',
             'pic' => 'required|string|max:200',
+            'masa' => 'nullable|string|max:200',
         ]);
-        $masa = Kargan::getDefaultMasaAttribute();
+        // Form create sudah auto-terisi default; kosong di sini berarti
+        // memang dikosongkan user, jadi tersimpan null apa adanya.
+        $masaInput = trim((string) $request->input('masa', ''));
+        $masa = $masaInput !== '' ? $masaInput : null;
         $kargan = Kargan::create([
             'product_id' => $request->product_id,
             'date' => $request->date,
@@ -134,8 +139,12 @@ class KarganController extends Controller
             'number' => 'required|string|max:200',
             'sn' => 'nullable|string|max:200',
             'pic' => 'required|string|max:200',
+            'masa' => 'nullable|string|max:200',
         ]);
-        $masa = Kargan::getDefaultMasaAttribute();
+        // Kosong = memang dikosongkan user (form create sudah auto-terisi
+        // default), bukan fallback ke default.
+        $masaInput = trim((string) $request->input('masa', ''));
+        $masa = $masaInput !== '' ? $masaInput : null;
         $kargan->update([
             'product_id' => $request->product_id,
             'date' => $request->date,
@@ -428,7 +437,7 @@ class KarganController extends Controller
         $template->setValue('date', htmlspecialchars($date));
         $template->setValue('number', htmlspecialchars($kargan->number));
         $template->setValue('sn', htmlspecialchars($kargan->sn));
-        $template->setValue('masa', htmlspecialchars($kargan->masa));
+        $template->setValue('masa', htmlspecialchars((string) $kargan->masa));
         $template->setValue('pic', htmlspecialchars($kargan->pic));
         $name = Kargan::generateNameFile($kargan->number);
         $path = storage_path('app/'.$name.'.docx');

@@ -30,6 +30,7 @@ const form = ref({
     product_id: props.record.product_id ?? '',
     sn: props.record.sn ?? '',
     pic: props.record.pic ?? '',
+    masa: props.record.masa ?? '',
 });
 const errors = ref({});
 const saving = ref(false);
@@ -110,6 +111,9 @@ function download() {
                 </FormField>
                 <FormField label="SN" :error="errors.sn?.[0]">
                     <Input v-model="form.sn" />
+                </FormField>
+                <FormField label="Masa" :error="errors.masa?.[0]">
+                    <Input v-model="form.masa" />
                 </FormField>
                 <FormField label="PIC" required :error="errors.pic?.[0]">
                     <SearchableSelect v-model="form.pic" :options="picSelectOptions" placeholder="Pilih PIC..." />

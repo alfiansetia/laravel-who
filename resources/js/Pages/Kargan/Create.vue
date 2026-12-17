@@ -20,6 +20,7 @@ const props = defineProps({
     lastNumber: { type: String, default: '-' },
     defaultDate: { type: String, default: '' },
     picOptions: { type: Array, default: () => [] },
+    defaultMasa: { type: String, default: '1 Tahun ( Unit Utama )' },
 });
 
 const toast = useToast();
@@ -31,6 +32,7 @@ const form = ref({
     product_id: '',
     sn: '',
     pic: defaultPic,
+    masa: props.defaultMasa || '1 Tahun ( Unit Utama )',
 });
 const errors = ref({});
 const saving = ref(false);
@@ -96,6 +98,9 @@ refreshNumber();
                 </FormField>
                 <FormField label="SN" :error="errors.sn?.[0]">
                     <Input v-model="form.sn" placeholder="Serial number (opsional)" />
+                </FormField>
+                <FormField label="Masa" :error="errors.masa?.[0]">
+                    <Input v-model="form.masa" />
                 </FormField>
                 <FormField label="PIC" required :error="errors.pic?.[0]">
                     <SearchableSelect v-model="form.pic" :options="picSelectOptions" placeholder="Pilih PIC..." />

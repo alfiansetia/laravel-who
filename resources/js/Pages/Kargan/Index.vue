@@ -37,6 +37,7 @@ const columns = [
     { key: 'date', label: 'Tgl', mono: true },
     { key: 'sn', label: 'SN', mono: true },
     { key: 'product', label: 'Product' },
+    { key: 'masa', label: 'Masa' },
 ];
 const perPageOptions = [10, 25, 50, 100, 200];
 
@@ -46,6 +47,7 @@ const exportRows = computed(() =>
         date: r.date ?? '',
         sn: r.sn ?? '',
         product: r.product ? `[${r.product.code}] ${r.product.name}` : (r.product_id ?? ''),
+        masa: r.masa ?? '',
     })),
 );
 
@@ -109,7 +111,7 @@ query.fetch();
     <AppLayout>
         <PageHeader :title="title">
             <template #actions>
-                <Button variant="outline" size="sm" @click="copyRows(exportRows, ['number', 'date', 'sn', 'product'], 'kargan')"><Copy /> Salin</Button>
+                <Button variant="outline" size="sm" @click="copyRows(exportRows, ['number', 'date', 'sn', 'product', 'masa'], 'kargan')"><Copy /> Salin</Button>
                 <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <span class="relative">
                     <Button variant="outline" size="sm" :disabled="selected.length === 0" @click="dlMenuOpen = !dlMenuOpen"><Download /> Unduh{{ selected.length ? ` (${selected.length})` : '' }} <ChevronDown /></Button>
@@ -151,7 +153,8 @@ query.fetch();
                 <template #cell-number="{ row }"><b>{{ row.number }}</b></template>
                 <template #cell-date="{ row }">{{ row.date ?? '-' }}</template>
                 <template #cell-sn="{ row }">{{ row.sn ?? '-' }}</template>
-                <template #cell-product="{ row }">{{ row.product ? `[${row.product.code}] ${row.product.name}` : (row.product_id ?? '-') }}</template>
+                <template #cell-product="{ row }"><span class="block max-w-[320px] truncate" :title="row.product ? `[${row.product.code}] ${row.product.name}` : (row.product_id ?? '-')">{{ row.product ? `[${row.product.code}] ${row.product.name}` : (row.product_id ?? '-') }}</span></template>
+                <template #cell-masa="{ row }">{{ row.masa || '-' }}</template>
             </DataTable>
         </div>
         <KarganImportModal
