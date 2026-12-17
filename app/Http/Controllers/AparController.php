@@ -86,6 +86,62 @@ class AparController extends Controller
     }
 
     /**
+     * Statistik APAR untuk card ringkasan di halaman index:
+     * total, sudah expired, expired < 3 bulan lagi, dan rincian per area.
+     */
+    public function stats(): JsonResponse
+    {
+        $today = now()->startOfDay();
+        $soonLimit = $today->copy()->addMonthsNoOverflow(3);
+
+        $total = 0;
+        $expiredCount = 0;
+        $expiringSoonCount = 0;
+        $areas = [];
+
+        foreach (Apar::query()->get(['area', 'jadwal', 'masa']) as $apar) {
+            $total++;
+
+            $areaName = (string) ($apar->area ?? '');
+            $areas[$areaName] ??= [
+                'area' => $areaName,
+                'total' => 0,
+                'expired' => 0,
+                'expiring_soon' => 0,
+            ];
+            $areas[$areaName]['total']++;
+
+            if (! $apar->jadwal) {
+                continue;
+            }
+
+            $expiredAt = $apar->jadwal->copy()
+                ->addMonthsNoOverflow(max((int) ($apar->masa ?? 0), 0))
+                ->startOfDay();
+
+            if ($expiredAt < $today) {
+                $expiredCount++;
+                $areas[$areaName]['expired']++;
+            } elseif ($expiredAt < $soonLimit) {
+                $expiringSoonCount++;
+                $areas[$areaName]['expiring_soon']++;
+            }
+        }
+
+        $areaList = array_values($areas);
+        usort($areaList, fn ($a, $b) => strcasecmp($a['area'], $b['area']));
+
+        return response()->json([
+            'data' => [
+                'total' => $total,
+                'expired' => $expiredCount,
+                'expiring_soon' => $expiringSoonCount,
+                'areas' => $areaList,
+            ],
+        ]);
+    }
+
+    /**
      * Form pemeriksaan APAR untuk dicetak (Blade, di luar Inertia).
      * Baris tanggal pemeriksaan bulanan dari jadwal sampai expired
      * (masa dalam bulan, inklusif di kedua ujung). Jumlah baris

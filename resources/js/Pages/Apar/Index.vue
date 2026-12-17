@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Copy, CopyPlus, FileSpreadsheet, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { ChartColumn, Copy, CopyPlus, FileSpreadsheet, Plus, Printer, RefreshCw, Save, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -9,6 +9,7 @@ import TableToolbar from '@/components/TableToolbar.vue';
 import FormField from '@/components/FormField.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import Button from '@/components/ui/Button.vue';
+import Card from '@/components/ui/Card.vue';
 import Input from '@/components/ui/Input.vue';
 import Textarea from '@/components/ui/Textarea.vue';
 import { useTableQuery } from '@/composables/useTableQuery';
@@ -193,6 +194,32 @@ async function deleteBatch() {
     }
 }
 
+const statsOpen = ref(false);
+const statsLoading = ref(false);
+const statsError = ref('');
+const stats = ref({ total: 0, expired: 0, expiring_soon: 0, areas: [] });
+
+async function loadStats() {
+    statsLoading.value = true;
+    statsError.value = '';
+    try {
+        const res = await api.get('/apars/stats', { silent: true });
+        stats.value = res.data?.data ?? { total: 0, expired: 0, expiring_soon: 0, areas: [] };
+    } catch (e) {
+        statsError.value = e.response?.data?.message ?? 'Gagal memuat statistik APAR.';
+        toast.error(statsError.value);
+    } finally {
+        statsLoading.value = false;
+    }
+}
+
+function toggleStats() {
+    statsOpen.value = !statsOpen.value;
+    if (statsOpen.value) {
+        loadStats();
+    }
+}
+
 query.fetch();
 </script>
 
@@ -200,6 +227,7 @@ query.fetch();
     <AppLayout>
         <PageHeader :title="title">
             <template #actions>
+                <Button size="sm" :variant="statsOpen ? 'secondary' : 'outline'" @click="toggleStats"><ChartColumn /> Stats</Button>
                 <Button variant="outline" size="sm" @click="copyRows(exportRows, ['area', 'jadwal', 'masa', 'expired', 'isi', 'jenis', 'desc'], 'APAR')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" as="a" :href="selected.length ? `/apars/print-bulk?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0" target="_blank" rel="noopener"><Printer /> Print Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <Button variant="outline" size="sm" as="a" :href="selected.length ? `/apars/export-excel?ids=${selected.join(',')}` : undefined" :disabled="selected.length === 0"><FileSpreadsheet /> Excel Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
@@ -208,6 +236,46 @@ query.fetch();
             </template>
         </PageHeader>
         <div class="space-y-4">
+            <Card v-if="statsOpen" class="p-4">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="text-sm font-semibold">Statistik APAR</p>
+                    <Button variant="ghost" size="sm" title="Segarkan statistik" @click="loadStats"><RefreshCw /></Button>
+                </div>
+                <div class="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div class="rounded-md border p-3">
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">Total APAR</p>
+                        <p class="mt-1 text-xl font-semibold">{{ stats.total }}</p>
+                    </div>
+                    <div class="rounded-md border p-3">
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">Sudah Expired</p>
+                        <p class="mt-1 text-xl font-semibold" :class="stats.expired > 0 ? 'text-red-600' : ''">{{ stats.expired }}</p>
+                    </div>
+                    <div class="rounded-md border p-3">
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">Expired &lt; 3 Bulan</p>
+                        <p class="mt-1 text-xl font-semibold" :class="stats.expiring_soon > 0 ? 'text-amber-600' : ''">{{ stats.expiring_soon }}</p>
+                    </div>
+                    <div class="rounded-md border p-3">
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">Total Area</p>
+                        <p class="mt-1 text-xl font-semibold">{{ stats.areas.length }}</p>
+                    </div>
+                </div>
+                <div class="mt-4 border-t pt-3">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Per Area</p>
+                    <div v-if="statsLoading" class="mt-2 space-y-2">
+                        <div v-for="n in 3" :key="n" class="h-4 animate-pulse rounded bg-slate-100" />
+                    </div>
+                    <p v-else-if="statsError" class="mt-2 text-sm text-destructive">{{ statsError }}</p>
+                    <p v-else-if="stats.areas.length === 0" class="mt-2 text-sm text-muted-foreground">Belum ada data APAR.</p>
+                    <div v-else class="mt-2 divide-y">
+                        <div v-for="row in stats.areas" :key="row.area" class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+                            <span class="min-w-40 flex-1 font-medium">{{ row.area || '-' }}</span>
+                            <span>Total <b>{{ row.total }}</b></span>
+                            <span :class="row.expired > 0 ? 'font-semibold text-red-600' : ''">Expired <b>{{ row.expired }}</b></span>
+                            <span :class="row.expiring_soon > 0 ? 'font-semibold text-amber-600' : ''">&lt; 3 Bulan <b>{{ row.expiring_soon }}</b></span>
+                        </div>
+                    </div>
+                </div>
+            </Card>
             <TableToolbar v-model="searchBox" placeholder="Cari area, jenis, deskripsi..." @search="query.setSearch">
                 <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
             </TableToolbar>

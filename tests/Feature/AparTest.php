@@ -492,4 +492,58 @@ class AparTest extends TestCase
             ->assertRedirect(route('apars.index'))
             ->assertSessionHas('error', 'Pilih minimal 1 data APAR untuk dicetak.');
     }
+
+    public function test_stats_counts_total_expired_expiring_soon_and_per_area(): void
+    {
+        $today = now()->startOfDay();
+
+        // Sudah expired (expired 1 bulan lalu).
+        Apar::create($this->payload([
+            'area' => 'Gudang',
+            'jadwal' => $today->copy()->subMonths(2)->format('Y-m-d'),
+            'masa' => 1,
+        ]));
+        // Aman (expired 12 bulan lagi).
+        Apar::create($this->payload([
+            'area' => 'Gudang',
+            'jadwal' => $today->format('Y-m-d'),
+            'masa' => 12,
+        ]));
+        // Segera expired (expired 1 bulan lagi, < 3 bulan).
+        Apar::create($this->payload([
+            'area' => 'Kantor',
+            'jadwal' => $today->copy()->subMonths(1)->format('Y-m-d'),
+            'masa' => 2,
+        ]));
+        // Tepat 3 bulan lagi: bukan "< 3 bulan", tidak terhitung segera expired.
+        Apar::create($this->payload([
+            'area' => 'Kantor',
+            'jadwal' => $today->format('Y-m-d'),
+            'masa' => 3,
+        ]));
+
+        $this->getJson(route('apars.stats'))
+            ->assertOk()
+            ->assertJsonPath('data.total', 4)
+            ->assertJsonPath('data.expired', 1)
+            ->assertJsonPath('data.expiring_soon', 1)
+            ->assertJsonPath('data.areas.0.area', 'Gudang')
+            ->assertJsonPath('data.areas.0.total', 2)
+            ->assertJsonPath('data.areas.0.expired', 1)
+            ->assertJsonPath('data.areas.0.expiring_soon', 0)
+            ->assertJsonPath('data.areas.1.area', 'Kantor')
+            ->assertJsonPath('data.areas.1.total', 2)
+            ->assertJsonPath('data.areas.1.expired', 0)
+            ->assertJsonPath('data.areas.1.expiring_soon', 1);
+    }
+
+    public function test_stats_returns_zeroes_when_no_apar(): void
+    {
+        $this->getJson(route('apars.stats'))
+            ->assertOk()
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonPath('data.expired', 0)
+            ->assertJsonPath('data.expiring_soon', 0)
+            ->assertJsonCount(0, 'data.areas');
+    }
 }
