@@ -51,6 +51,14 @@ const display = computed(() => {
 
 const today = new Date();
 const view = ref({ y: today.getFullYear(), m: today.getMonth() });
+const viewMode = ref('days');
+
+function decadeStart(year) {
+    return Math.floor(year / 12) * 12;
+}
+
+const yearStart = ref(decadeStart(today.getFullYear()));
+const yearRange = computed(() => Array.from({ length: 12 }, (_, i) => yearStart.value + i));
 
 const cells = computed(() => {
     const { y, m } = view.value;
@@ -103,6 +111,41 @@ function moveMonth(delta) {
     view.value = { y: d.getFullYear(), m: d.getMonth() };
 }
 
+function openYears() {
+    yearStart.value = decadeStart(view.value.y);
+    viewMode.value = 'years';
+}
+
+function selectMonth(month) {
+    view.value = { ...view.value, m: month };
+    viewMode.value = 'days';
+}
+
+function selectYear(year) {
+    view.value = { ...view.value, y: year };
+    viewMode.value = 'days';
+}
+
+function moveBack() {
+    if (viewMode.value === 'days') {
+        moveMonth(-1);
+    } else if (viewMode.value === 'months') {
+        view.value = { ...view.value, y: view.value.y - 1 };
+    } else {
+        yearStart.value -= 12;
+    }
+}
+
+function moveForward() {
+    if (viewMode.value === 'days') {
+        moveMonth(1);
+    } else if (viewMode.value === 'months') {
+        view.value = { ...view.value, y: view.value.y + 1 };
+    } else {
+        yearStart.value += 12;
+    }
+}
+
 function goToday() {
     const t = new Date();
     view.value = { y: t.getFullYear(), m: t.getMonth() };
@@ -149,6 +192,7 @@ async function toggle() {
     if (open.value) {
         const p = parsed.value;
         view.value = p ? { y: p.y, m: p.mo - 1 } : { y: today.getFullYear(), m: today.getMonth() };
+        viewMode.value = 'days';
         await nextTick();
         placePanel();
         bind();
@@ -231,32 +275,101 @@ onBeforeUnmount(unbind);
                 class="rounded-lg border bg-white p-3 shadow-lg"
                 :style="panelStyle"
             >
-                <div class="mb-2 flex items-center justify-between">
-                    <Button variant="ghost" size="icon" @click="moveMonth(-1)" aria-label="Bulan lalu">
+                <div class="mb-2 flex items-center justify-between gap-1">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="viewMode === 'days' ? 'Bulan lalu' : viewMode === 'months' ? 'Tahun lalu' : '12 tahun sebelumnya'"
+                        @click="moveBack"
+                    >
                         <ChevronLeft class="size-4" />
                     </Button>
-                    <p class="text-sm font-semibold">{{ MONTHS[view.m] }} {{ view.y }}</p>
-                    <Button variant="ghost" size="icon" @click="moveMonth(1)" aria-label="Bulan depan">
+                    <div class="flex min-w-0 items-center justify-center gap-0.5">
+                        <template v-if="viewMode === 'days'">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="h-8 px-2 text-sm font-semibold"
+                                aria-label="Pilih bulan"
+                                @click="viewMode = 'months'"
+                            >
+                                {{ MONTHS[view.m] }}
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="h-8 px-2 text-sm font-semibold"
+                                aria-label="Pilih tahun"
+                                @click="openYears"
+                            >
+                                {{ view.y }}
+                            </Button>
+                        </template>
+                        <Button
+                            v-else-if="viewMode === 'months'"
+                            variant="ghost"
+                            size="sm"
+                            class="h-8 px-2 text-sm font-semibold"
+                            aria-label="Pilih tahun"
+                            @click="openYears"
+                        >
+                            {{ view.y }}
+                        </Button>
+                        <p v-else class="px-2 text-sm font-semibold">{{ yearRange[0] }}&ndash;{{ yearRange[11] }}</p>
+                    </div>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="viewMode === 'days' ? 'Bulan depan' : viewMode === 'months' ? 'Tahun depan' : '12 tahun berikutnya'"
+                        @click="moveForward"
+                    >
                         <ChevronRight class="size-4" />
                     </Button>
                 </div>
-                <div class="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted-foreground">
-                    <span v-for="d in DAYS" :key="d">{{ d }}</span>
-                </div>
-                <div class="grid grid-cols-7 gap-1">
+
+                <template v-if="viewMode === 'days'">
+                    <div class="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted-foreground">
+                        <span v-for="d in DAYS" :key="d">{{ d }}</span>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1">
+                        <button
+                            v-for="(c, i) in cells"
+                            :key="i"
+                            type="button"
+                            class="flex size-8 items-center justify-center rounded-md text-sm transition-colors hover:bg-accent"
+                            :class="[
+                                isSelected(c) ? 'bg-primary font-semibold text-primary-foreground hover:bg-primary' : '',
+                                !isSelected(c) && isToday(c) ? 'ring-1 ring-inset ring-primary' : '',
+                                !c.inMonth ? 'opacity-40' : '',
+                            ]"
+                            @click="selectDay(c)"
+                        >
+                            {{ c.d }}
+                        </button>
+                    </div>
+                </template>
+                <div v-else-if="viewMode === 'months'" class="grid grid-cols-3 gap-1">
                     <button
-                        v-for="(c, i) in cells"
-                        :key="i"
+                        v-for="(name, i) in SHORT"
+                        :key="name"
                         type="button"
-                        class="flex size-8 items-center justify-center rounded-md text-sm transition-colors hover:bg-accent"
-                        :class="[
-                            isSelected(c) ? 'bg-primary font-semibold text-primary-foreground hover:bg-primary' : '',
-                            !isSelected(c) && isToday(c) ? 'ring-1 ring-inset ring-primary' : '',
-                            !c.inMonth ? 'opacity-40' : '',
-                        ]"
-                        @click="selectDay(c)"
+                        class="rounded-md px-2 py-2 text-sm transition-colors hover:bg-accent"
+                        :class="i === view.m ? 'bg-primary font-semibold text-primary-foreground hover:bg-primary' : ''"
+                        @click="selectMonth(i)"
                     >
-                        {{ c.d }}
+                        {{ name }}
+                    </button>
+                </div>
+                <div v-else class="grid grid-cols-3 gap-1">
+                    <button
+                        v-for="year in yearRange"
+                        :key="year"
+                        type="button"
+                        class="rounded-md px-2 py-2 text-sm transition-colors hover:bg-accent"
+                        :class="year === view.y ? 'bg-primary font-semibold text-primary-foreground hover:bg-primary' : ''"
+                        @click="selectYear(year)"
+                    >
+                        {{ year }}
                     </button>
                 </div>
                 <div class="mt-2 flex items-center justify-between border-t pt-2">
