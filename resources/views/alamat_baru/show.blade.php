@@ -372,12 +372,23 @@
                         </td>
                     </tr>
                 @else
+                    @php
+                        // Kolom split fleksibel: proporsi mengikuti baris terpanjang tiap sisi
+                        // (bukan selalu 50/50), dibatasi 35-65% agar tetap terbaca & tidak overflow.
+                        $lineLength = fn ($it) => $it->product->code == 0
+                            ? mb_strlen($it->desc ?? '') + mb_strlen($it->qty ?? '')
+                            : mb_strlen($it->product->code) + mb_strlen($it->product->name ?? '') + mb_strlen($it->desc ?? '') + mb_strlen($it->qty ?? '');
+                        $leftMax = $items->slice(0, $count1)->map($lineLength)->max() ?: 1;
+                        $rightMax = $items->slice($count1)->map($lineLength)->max() ?: 1;
+                        $leftPct = max(35, min(65, (int) round($leftMax / ($leftMax + $rightMax) * 100)));
+                        $rightPct = 100 - $leftPct;
+                    @endphp
                     <tr>
                         <td colspan="4" class="kiri-dua kanan-dua atas-dua bawah-dua">
                             <table width="100%">
                                 <tr>
                                     {{-- KOLOM KIRI --}}
-                                    <td width="50%" style="vertical-align: top; border-right: 2px solid black">
+                                    <td style="vertical-align: top; border-right: 2px solid black; width: {{ $leftPct }}%">
                                         <table width="100%">
                                             @for ($i = 0; $i < $count1; $i++)
                                                 <tr>
@@ -390,7 +401,7 @@
                                                             <span style="white-space: nowrap;"> =
                                                                 {{ $items[$i]->qty }}</span>
                                                         @else
-                                                            <b>{{ $items[$i]->product->code }}</b>
+                                                            <b style="white-space: nowrap;">{{ $items[$i]->product->code }}</b>
 
                                                             @if (!empty($items[$i]->product->name))
                                                                 ({{ $items[$i]->product->name }})
@@ -420,7 +431,7 @@
                                         </table>
                                     </td>
                                     {{-- KOLOM KANAN --}}
-                                    <td width="50%" style="vertical-align: top">
+                                    <td style="vertical-align: top; width: {{ $rightPct }}%">
                                         <table width="100%">
                                             @for ($i = $count1; $i < $items->count(); $i++)
                                                 <tr>
@@ -433,7 +444,7 @@
                                                             <span style="white-space: nowrap;"> =
                                                                 {{ $items[$i]->qty }}</span>
                                                         @else
-                                                            <b>{{ $items[$i]->product->code }}</b>
+                                                            <b style="white-space: nowrap;">{{ $items[$i]->product->code }}</b>
 
                                                             @if (!empty($items[$i]->product->name))
                                                                 ({{ $items[$i]->product->name }})
