@@ -421,7 +421,7 @@ query.fetch();
             />
             <template #footer>
                 <Button variant="ghost" @click="detailOpen = false">Tutup</Button>
-                <Button v-if="!detailRows.length" @click="openAddFromDetail"><Plus /> Tambah Data</Button>
+                <Button @click="openAddFromDetail"><Plus /> Tambah Data</Button>
             </template>
         </AppModal>
         <AppModal v-model:open="previewOpen" :title="`Lampiran ${previewRow?.attachment ?? ''}`" size="lg">
