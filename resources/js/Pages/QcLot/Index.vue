@@ -71,13 +71,13 @@ const productOptions = computed(() =>
 const modalOpen = ref(false);
 const isEdit = ref(false);
 const editId = ref(null);
-const form = ref({ product_id: '', lot_number: '', lot_expiry: '', qc_date: '', qc_by: '', qc_note: '' });
+const form = ref({ product_id: '', lot_number: '', lot_expiry: '', qc_date: '', qc_by: 'Karim', qc_note: '' });
 const errors = ref({});
 
 function openAdd() {
     isEdit.value = false;
     editId.value = null;
-    form.value = { product_id: '', lot_number: '', lot_expiry: '', qc_date: '', qc_by: '', qc_note: '' };
+    form.value = { product_id: '', lot_number: '', lot_expiry: '', qc_date: '', qc_by: 'Karim', qc_note: '' };
     errors.value = {};
     modalOpen.value = true;
 }
