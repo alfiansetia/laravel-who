@@ -6,6 +6,7 @@ import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
 import FormField from '@/components/FormField.vue';
+import FileInput from '@/components/FileInput.vue';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
 import Textarea from '@/components/ui/Textarea.vue';
@@ -20,6 +21,7 @@ const props = defineProps({
 
 const toast = useToast();
 const rows = ref([]);
+const pickedFile = ref(null);
 const textBox = ref('');
 const table = useClientTable(null, { searchKeys: ['product', 'lot', 'ed', 'date', 'qc_by', 'qc_note'] });
 
@@ -59,8 +61,7 @@ function normalizeDate(v) {
     return s;
 }
 
-async function onFile(e) {
-    const file = e.target.files?.[0];
+async function onFilePicked(file) {
     if (!file) {
         return;
     }
@@ -87,7 +88,7 @@ async function onFile(e) {
     rows.value = out;
     syncTable();
     toast.success(`${out.length} baris dimuat dari file.`);
-    e.target.value = '';
+    pickedFile.value = null;
 }
 
 function importText() {
@@ -153,7 +154,7 @@ const tableRows = computed(() => table.rows.value);
             <div class="grid gap-4 lg:grid-cols-2">
                 <Card class="p-4">
                     <FormField label="File CSV (Product, Lot, Date, ED, QC By, Note)">
-                        <Input type="file" accept=".csv,.txt" @change="onFile" />
+                        <FileInput v-model="pickedFile" accept=".csv,.txt" accept-label="csv / txt" @update:model-value="onFilePicked" />
                     </FormField>
                     <p class="mt-2 text-xs text-muted-foreground">Simpan Excel sebagai CSV dulu. Baris pertama dianggap header bila berisi kata "product".</p>
                 </Card>

@@ -8,6 +8,7 @@ import DataTable from '@/components/DataTable.vue';
 import AppModal from '@/components/AppModal.vue';
 import TableToolbar from '@/components/TableToolbar.vue';
 import FormField from '@/components/FormField.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
@@ -204,7 +205,7 @@ query.fetch();
                     <Input v-model="form.lot_expiry" placeholder="ED (opsional)..." />
                 </FormField>
                 <FormField label="QC Date" required :error="errors.qc_date?.[0]">
-                    <Input v-model="form.qc_date" type="date" />
+                    <DatePicker v-model="form.qc_date" placeholder="Pilih tanggal..." :clearable="false" />
                 </FormField>
                 <FormField label="QC By" required :error="errors.qc_by?.[0]">
                     <Input v-model="form.qc_by" placeholder="Nama pemeriksa..." />
