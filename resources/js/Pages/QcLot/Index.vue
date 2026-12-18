@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Copy, Pencil, Plus, RefreshCw, Save, Trash2, Upload } from '@lucide/vue';
+import { Copy, Plus, RefreshCw, Save, Trash2, Upload } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -214,9 +214,6 @@ query.fetch();
                 <template #cell-qc_date="{ row }">{{ row.qc_date ?? '-' }}</template>
                 <template #cell-qc_by="{ row }">{{ row.qc_by ?? '-' }}</template>
                 <template #cell-qc_note="{ row }">{{ row.qc_note ?? '-' }}</template>
-                <template #actions="{ row }">
-                    <Button variant="ghost" size="sm" @click="openEdit(row)"><Pencil /></Button>
-                </template>
             </DataTable>
         </div>
         <AppModal v-model:open="modalOpen" :title="isEdit ? 'Edit QC Lot' : 'Tambah QC Lot'" size="md">
