@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { FileDown } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SuhuToolTabs from '@/components/SuhuToolTabs.vue';
@@ -43,7 +44,7 @@ function onDownload() {
             <Card class="p-4">
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <FormField label="Tanggal" required>
-                        <Input v-model="tanggal" type="date" />
+                        <DatePicker v-model="tanggal" placeholder="Pilih tanggal..." :clearable="false" />
                     </FormField>
                     <FormField label="Gudang A" required>
                         <Input v-model="gudangA" type="text" placeholder="Nama gudang A..." />
