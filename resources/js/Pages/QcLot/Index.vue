@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Copy, Pencil, Plus, RefreshCw, Save, Trash2 } from '@lucide/vue';
+import { Copy, Pencil, Plus, RefreshCw, Save, Trash2, Upload } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -153,7 +153,7 @@ query.fetch();
             <template #actions>
                 <Button variant="outline" size="sm" @click="copyRows(exportRows, ['product', 'lot', 'ed', 'date', 'qc_by', 'note'], 'qc-lot')"><Copy /> Salin</Button>
                 <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
-                <Button variant="outline" size="sm" @click="goImport">Import</Button>
+                <Button variant="outline" size="sm" @click="goImport"><Upload /> Import</Button>
                 <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
             </template>
         </PageHeader>
