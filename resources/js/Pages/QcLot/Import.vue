@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowLeft, Save, Trash2 } from '@lucide/vue';
+import { ArrowLeft, Import, Save, Trash2 } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -146,7 +146,7 @@ const tableRows = computed(() => table.rows.value);
         <PageHeader :title="title">
             <template #actions>
                 <Button variant="ghost" size="sm" @click="router.visit('/qc-lots')"><ArrowLeft /> Kembali</Button>
-                <Button variant="outline" size="sm" @click="clearAll">Hapus Data</Button>
+                <Button variant="outline" size="sm" @click="clearAll"><Trash2 /> Hapus Data</Button>
                 <Button size="sm" @click="saveAll"><Save /> Simpan Data ({{ rows.length }})</Button>
             </template>
         </PageHeader>
@@ -163,7 +163,7 @@ const tableRows = computed(() => table.rows.value);
                         <Textarea v-model="textBox" rows="4" placeholder="Paste dari spreadsheet..." />
                     </FormField>
                     <div class="mt-2 flex gap-2">
-                        <Button variant="outline" size="sm" @click="importText">Import Teks</Button>
+                        <Button variant="outline" size="sm" @click="importText"><Import /> Import Teks</Button>
                         <Button variant="ghost" size="sm" @click="textBox = ''">Bersihkan</Button>
                     </div>
                 </Card>
