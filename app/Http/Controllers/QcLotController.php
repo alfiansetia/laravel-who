@@ -45,7 +45,28 @@ class QcLotController extends Controller
                 });
             }
 
+            if ($request->input('duplicate') === 'lot') {
+                $query->whereExists(function ($q) {
+                    $q->select(DB::raw(1))
+                        ->from('qc_lots as dup')
+                        ->whereColumn('dup.lot_number', 'qc_lots.lot_number')
+                        ->whereColumn('dup.id', '!=', 'qc_lots.id');
+                });
+            } elseif ($request->input('duplicate') === 'product_lot') {
+                $query->whereExists(function ($q) {
+                    $q->select(DB::raw(1))
+                        ->from('qc_lots as dup')
+                        ->whereColumn('dup.lot_number', 'qc_lots.lot_number')
+                        ->whereColumn('dup.product_id', 'qc_lots.product_id')
+                        ->whereColumn('dup.id', '!=', 'qc_lots.id');
+                });
+            }
+
             $total = (clone $query)->count();
+
+            if (in_array($request->input('duplicate'), ['lot', 'product_lot'], true)) {
+                $query->orderBy('lot_number')->orderBy('product_id');
+            }
 
             $data = $query->orderBy('qc_date', 'desc')
                 ->offset(($page - 1) * $perPage)
@@ -63,7 +84,7 @@ class QcLotController extends Controller
 
         return Inertia::render('QcLot/Index', [
             'title' => 'QC Lot',
-            'filters' => $request->only(['search', 'page']),
+            'filters' => $request->only(['search', 'page', 'duplicate']),
             'products' => Product::orderBy('code')->get(['id', 'code', 'name']),
         ]);
     }

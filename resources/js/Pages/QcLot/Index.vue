@@ -30,10 +30,28 @@ const { confirm } = useConfirm();
 const query = useTableQuery((p) => api.get('/qc-lots', { params: p }), {
     search: props.filters.search ?? '',
     page: Number(props.filters.page ?? 1),
+    filters: { duplicate: props.filters.duplicate ?? '' },
 });
 const selected = ref([]);
 
 const searchBox = ref(props.filters.search ?? '');
+
+const duplicateOptions = [
+    { value: 'lot', label: 'Duplikat Lot' },
+    { value: 'product_lot', label: 'Duplikat Product & Lot' },
+];
+
+const activeCount = computed(() => (query.filters.value.duplicate ? 1 : 0));
+
+function resetFilter() {
+    searchBox.value = '';
+    query.setSearch('', 0);
+    query.setFilters({ duplicate: '' });
+}
+
+const emptyMessage = computed(() =>
+    query.filters.value.duplicate ? 'Tidak ditemukan data duplikat. Reset filter untuk menampilkan semua.' : 'Ubah kata kunci pencarian.',
+);
 
 const columns = [
     { key: 'product', label: 'Product' },
@@ -45,6 +63,9 @@ const columns = [
 const perPageOptions = [10, 25, 50, 100, 200];
 
 const duplicateLots = computed(() => {
+    if (query.filters.value.duplicate) {
+        return new Set(query.rows.value.map((r) => r.lot_number));
+    }
     const counts = {};
     query.rows.value.forEach((r) => {
         counts[r.lot_number] = (counts[r.lot_number] ?? 0) + 1;
@@ -158,8 +179,13 @@ query.fetch();
             </template>
         </PageHeader>
         <div class="space-y-4">
-            <TableToolbar v-model="searchBox" placeholder="Cari product, lot, qc by..." @search="query.setSearch">
+            <TableToolbar v-model="searchBox" placeholder="Cari product, lot, qc by..." :active-count="activeCount" @search="query.setSearch" @reset="resetFilter">
                 <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+                <template #filters>
+                    <FormField label="Cek Duplikat">
+                        <SearchableSelect :model-value="query.filters.value.duplicate" :options="duplicateOptions" placeholder="Semua QC Lot" @update:model-value="query.setFilters({ duplicate: $event })" />
+                    </FormField>
+                </template>
             </TableToolbar>
             <DataTable
                 :columns="columns"
@@ -175,7 +201,7 @@ query.fetch();
                 selectable
                 clickable
                 empty-title="QC Lot tidak ditemukan"
-                empty-message="Ubah kata kunci pencarian."
+                :empty-message="emptyMessage"
                 @update:page="query.setPage"
                 @update:per-page="query.setPerPage"
                 @update:selected="selected = $event"
