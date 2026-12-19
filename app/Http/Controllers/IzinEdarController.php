@@ -23,7 +23,7 @@ class IzinEdarController extends Controller
         $this->syncService = $syncService;
         // Tulis/hapus wajib login (env_auth): baca (index/show/progress/files/download) tetap publik.
         $this->middleware('env_auth')->only([
-            'sync', 'syncStop', 'syncReset',
+            'sync', 'syncDownload', 'syncImport', 'syncStop', 'syncReset',
             'importBatch', 'deleteByKategori', 'deleteFile',
         ]);
     }
@@ -178,7 +178,11 @@ class IzinEdarController extends Controller
             $totalExpected += $cat['total'] ?? 0;
         }
 
-        $log['progress_percent'] = $pcts ? round(array_sum($pcts) / count($pcts), 1) : 0;
+        // Run selesai = 100%: kategori download-only berhenti di status
+        // 'downloaded' (50% di categoryProgress), bukan 'imported'.
+        $log['progress_percent'] = ($log['status'] ?? '') === 'completed'
+            ? 100.0
+            : ($pcts ? round(array_sum($pcts) / count($pcts), 1) : 0);
         $log['total_imported'] = $totalImported;
         $log['total_expected'] = $totalExpected;
         $log['total_files'] = $totalFiles;
@@ -242,6 +246,35 @@ class IzinEdarController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Sync started. This process may take several minutes.',
+            'log' => $log,
+        ]);
+    }
+
+    /**
+     * Trigger a download-only process from Kemkes (tanpa import ke DB).
+     * POST /api/izin-edars/sync/download
+     *
+     * Import setelahnya manual via tombol Import ke DB (syncImport).
+     */
+    public function syncDownload(): JsonResponse
+    {
+        // Prevent duplicate runs
+        if ($this->syncService->isRunning()) {
+            $log = $this->syncService->readLog();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'A sync is already in progress.',
+                'log' => $log,
+                'can_stop' => true,
+            ], 409);
+        }
+
+        $log = $this->syncService->startSync(false, true);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Download started. This process may take several minutes.',
             'log' => $log,
         ]);
     }

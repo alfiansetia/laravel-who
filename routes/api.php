@@ -264,6 +264,8 @@ Route::middleware(['stateful', 'throttle:api'])->group(function () {
         ->name('api.izin_edars.index');
     Route::post('izin-edars/sync', [IzinEdarController::class, 'sync'])
         ->name('api.izin_edars.sync');
+    Route::post('izin-edars/sync/download', [IzinEdarController::class, 'syncDownload'])
+        ->name('api.izin_edars.sync_download');
     Route::post('izin-edars/sync/import', [IzinEdarController::class, 'syncImport'])
         ->name('api.izin_edars.sync_import');
     Route::post('izin-edars/sync/stop', [IzinEdarController::class, 'syncStop'])

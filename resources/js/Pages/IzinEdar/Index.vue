@@ -446,7 +446,7 @@ function syncBusyToast() {
     syncVisible.value = true;
     startPolling();
 }
-async function triggerSync() {
+async function triggerSync(url = '/izin-edars/sync') {
     await loadProgress(true);
     if (syncLog.value?.is_running) {
         syncBusyToast();
@@ -454,7 +454,7 @@ async function triggerSync() {
     }
     syncStarting.value = true;
     try {
-        const res = await api.post('/izin-edars/sync', {}, { silent: true });
+        const res = await api.post(url, {}, { silent: true });
         if (res.data?.success === false) {
             if (res.data?.can_stop) {
                 syncBusyToast();
@@ -991,7 +991,8 @@ loadProgress(true).then(() => {
                     <span class="ml-auto flex gap-1">
                         <Button v-if="syncLog?.is_running || syncLog?.can_stop" variant="outline" size="sm" @click="stopSync">Cancel</Button>
                         <Button v-if="showReset" variant="outline" size="sm" @click="resetSync">Reset</Button>
-                        <Button v-if="!syncLog?.is_running" size="sm" :disabled="syncStarting" @click="triggerSync">Mulai Sync</Button>
+                        <Button v-if="!syncLog?.is_running" variant="outline" size="sm" :disabled="syncStarting" title="Download saja dari Kemkes, tanpa import ke DB" @click="triggerSync('/izin-edars/sync/download')"><Download /> Download</Button>
+                        <Button v-if="!syncLog?.is_running" size="sm" :disabled="syncStarting" title="Download dari Kemkes lalu import ke DB" @click="triggerSync()"><RefreshCw /> Download Sync</Button>
                     </span>
                 </div>
                 <div class="mt-3 flex items-center justify-between text-xs text-muted-foreground">
