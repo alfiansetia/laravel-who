@@ -231,11 +231,17 @@ class SyncIzinEdarJob implements ShouldQueue
 
         $filePath = $destDir.DIRECTORY_SEPARATOR.IzinEdarSyncService::CATEGORIES[$kategori]['file'];
 
+        // Download ke file temp dulu, baru timpa file lama setelah sukses:
+        // fopen('w') pada $filePath langsung akan menghapus file sebelumnya
+        // begitu download dimulai, jadi kegagalan di tengah jalan ikut
+        // menghilangkan file yang masih bagus.
+        $tempPath = $filePath.'.tmp';
+
         $ch = curl_init($url);
-        $fp = fopen($filePath, 'w');
+        $fp = fopen($tempPath, 'w');
 
         if ($fp === false) {
-            throw new \RuntimeException("Cannot open file for writing: {$filePath}");
+            throw new \RuntimeException("Cannot open file for writing: {$tempPath}");
         }
 
         $lastBeat = 0;
@@ -277,13 +283,28 @@ class SyncIzinEdarJob implements ShouldQueue
         fclose($fp);
 
         if (! $success || $httpCode < 200 || $httpCode >= 400) {
-            File::delete($filePath);
+            File::delete($tempPath);
             throw new \RuntimeException(
                 "Download failed for {$kategori} (HTTP {$httpCode}): {$error}"
             );
         }
 
-        $size = File::size($filePath);
+        $size = File::size($tempPath);
+
+        // .xlsx adalah zip (diawali "PK"): halaman error HTML berstatus 200
+        // tidak boleh menggantikan file yang valid hanya untuk gagal di import.
+        if ($size === 0 || file_get_contents($tempPath, false, null, 0, 2) !== 'PK') {
+            File::delete($tempPath);
+            throw new \RuntimeException(
+                "Downloaded file for {$kategori} is empty or not a valid .xlsx file."
+            );
+        }
+
+        if (! File::move($tempPath, $filePath)) {
+            File::delete($tempPath);
+            throw new \RuntimeException("Cannot replace {$kategori} file with the downloaded file.");
+        }
+
         Log::info("[SyncIzinEdar] {$kategori} file size: ".number_format($size).' bytes');
 
         return $filePath;
