@@ -979,7 +979,7 @@ loadProgress(true).then(() => {
                 <Button variant="outline" size="sm" @click="copyRows(exportRows, ['kategori', 'nomor', 'terbit', 'exp', 'merk', 'jenis', 'pendaftar', 'pabrik'], 'izin-edar')"><Copy /> Salin</Button>
                 <Button variant="outline" size="sm" @click="checkFiles"><Download /> Cek File</Button>
                 <Button variant="outline" size="sm" @click="openUpload"><Upload /> Upload File</Button>
-                <Button variant="outline" size="sm" @click="() => { syncVisible = !syncVisible; loadProgress(true); }">Sync Data</Button>
+                <Button variant="outline" size="sm" @click="() => { syncVisible = !syncVisible; loadProgress(true); }"><RefreshCw /> Sync Data</Button>
                 <Button variant="destructive" size="sm" @click="deleteAll"><Trash2 /> Hapus Semua</Button>
             </template>
         </PageHeader>
