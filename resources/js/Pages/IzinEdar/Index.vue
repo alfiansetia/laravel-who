@@ -1018,7 +1018,7 @@ loadProgress(true).then(() => {
                         <p class="text-sm font-bold">{{ c.name }}</p>
                         <span :class="`mb-1 inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${statusClass(c.status)}`">{{ statusLabel(c.status) }}</span>
                         <p v-if="c.size" class="text-xs text-muted-foreground">{{ fileSize(c.size) }}</p>
-                        <p v-else-if="c.status === 'downloading' && c.downloaded_bytes" class="text-xs text-muted-foreground">{{ fileSize(c.downloaded_bytes) }}{{ c.expected_bytes ? ' / ' + fileSize(c.expected_bytes) : '' }}</p>
+                        <p v-else-if="c.status === 'downloading'" class="text-xs text-muted-foreground">{{ fileSize(c.downloaded_bytes ?? 0) }}{{ c.expected_bytes ? ' / ' + fileSize(c.expected_bytes) : '' }}</p>
                         <p v-else-if="c.imported" class="text-xs text-muted-foreground">{{ c.imported }}{{ c.total ? ' / ' + c.total : '' }} baris</p>
                         <p v-else-if="c.status === 'importing'" class="text-xs text-muted-foreground">
                             <span v-if="c.processed && c.total">memindai {{ c.processed }} / {{ c.total }} baris…</span>

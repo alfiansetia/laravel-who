@@ -205,6 +205,8 @@ class SyncIzinEdarJob implements ShouldQueue
 
         $syncService->updateCategory($kategori, [
             'status' => 'downloading',
+            'downloaded_bytes' => 0,
+            'expected_bytes' => null,
             'started_at' => now()->toIso8601String(),
         ]);
 
