@@ -7,6 +7,7 @@ use App\Http\Controllers\AparController;
 use App\Http\Controllers\AtkController;
 use App\Http\Controllers\BastController;
 use App\Http\Controllers\DoController;
+use App\Http\Controllers\EdPendekController;
 use App\Http\Controllers\FileDownloaderController;
 use App\Http\Controllers\FileSearchController;
 use App\Http\Controllers\GudangController;
@@ -354,6 +355,31 @@ Route::match(['put', 'patch'], 'apars/{apar}', [AparController::class, 'update']
     ->name('apars.update');
 Route::delete('apars/{apar}', [AparController::class, 'destroy'])
     ->name('apars.destroy');
+
+Route::get('ed-pendeks', [EdPendekController::class, 'index'])
+    ->name('ed_pendeks.index');
+Route::post('ed-pendeks', [EdPendekController::class, 'store'])
+    ->name('ed_pendeks.store');
+Route::delete('ed-pendeks', [EdPendekController::class, 'destroy_batch'])
+    ->name('ed_pendeks.destroy_batch');
+Route::get('ed-pendeks/print', [EdPendekController::class, 'print'])
+    ->name('ed_pendeks.print');
+Route::get('ed-pendeks/export-excel', [EdPendekController::class, 'exportExcel'])
+    ->name('ed_pendeks.export_excel');
+Route::get('ed-pendeks/stock-products', [EdPendekController::class, 'stockProducts'])
+    ->name('ed_pendeks.stock_products');
+Route::get('ed-pendeks/stock-lots', [EdPendekController::class, 'stockLots'])
+    ->name('ed_pendeks.stock_lots');
+Route::post('ed-pendeks/import-stock', [EdPendekController::class, 'importStock'])
+    ->name('ed_pendeks.import_stock');
+Route::get('ed-pendeks/by-date', [EdPendekController::class, 'byDate'])
+    ->name('ed_pendeks.by_date');
+Route::get('ed-pendeks/{ed_pendek}', [EdPendekController::class, 'show'])
+    ->name('ed_pendeks.show');
+Route::match(['put', 'patch'], 'ed-pendeks/{ed_pendek}', [EdPendekController::class, 'update'])
+    ->name('ed_pendeks.update');
+Route::delete('ed-pendeks/{ed_pendek}', [EdPendekController::class, 'destroy'])
+    ->name('ed_pendeks.destroy');
 
 Route::get('pest-controls', [PestControlController::class, 'index'])
     ->name('pest_controls.index');

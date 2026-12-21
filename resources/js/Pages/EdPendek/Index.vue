@@ -1,0 +1,703 @@
+<script setup>
+import { computed, ref } from 'vue';
+import { FileSpreadsheet, Printer, Plus, RefreshCw, Save, Search, Trash2, Upload } from '@lucide/vue';
+import AppLayout from '@/components/AppLayout.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import DataTable from '@/components/DataTable.vue';
+import AppModal from '@/components/AppModal.vue';
+import TableToolbar from '@/components/TableToolbar.vue';
+import FormField from '@/components/FormField.vue';
+import ModalTabs from '@/components/ModalTabs.vue';
+import DatePicker from '@/components/DatePicker.vue';
+import SearchableSelect from '@/components/SearchableSelect.vue';
+import MultiSelect from '@/components/MultiSelect.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
+import Button from '@/components/ui/Button.vue';
+import Input from '@/components/ui/Input.vue';
+import Textarea from '@/components/ui/Textarea.vue';
+import { useTableQuery } from '@/composables/useTableQuery';
+import { useConfirm } from '@/composables/useConfirm';
+import { useToast } from '@/composables/useToast';
+import web from '@/lib/web';
+import { formatDate, formatNumber, todayYmd } from '@/lib/format';
+
+const props = defineProps({
+    title: { type: String, default: 'ED Pendek' },
+    filters: { type: Object, default: () => ({}) },
+    products: { type: Array, default: () => [] },
+});
+
+const toast = useToast();
+const { confirm } = useConfirm();
+
+const initialReportDate = String(props.filters.report_date ?? todayYmd()).slice(0, 10);
+const reportDateFilter = ref(initialReportDate);
+
+const query = useTableQuery((p) => web.get('/ed-pendeks', { params: p }), {
+    search: props.filters.search ?? '',
+    page: Number(props.filters.page ?? 1),
+    filters: { report_date: initialReportDate },
+});
+const selected = ref([]);
+const searchBox = ref(props.filters.search ?? '');
+
+const activeFilterCount = computed(() => (reportDateFilter.value ? 1 : 0));
+
+function onSearch(value) {
+    query.setSearch(value);
+}
+
+function onReportDateChange(value) {
+    reportDateFilter.value = value ?? '';
+    query.setFilters({ report_date: reportDateFilter.value });
+}
+
+function resetFilters() {
+    searchBox.value = '';
+    reportDateFilter.value = '';
+    query.setSearch('', 0);
+    query.setFilters({ report_date: '' });
+}
+
+const columns = [
+    { key: 'report_date', label: 'Tgl Laporan', mono: true },
+    { key: 'item_code', label: 'Item' },
+    { key: 'description', label: 'Description', wrap: true, maxWidth: '300px' },
+    { key: 'lot_number', label: 'Lot / Ed', wrap: true, maxWidth: '220px' },
+    { key: 'qty', label: 'Qty', align: 'right' },
+    { key: 'remark', label: 'Remark', wrap: true, maxWidth: '180px' },
+    { key: 'status', label: 'Status' },
+];
+const perPageOptions = [10, 25, 50, 100, 200];
+
+function formatEd(row) {
+    const lot = row.lot_number ?? '';
+    if (!row.expiry_date) {
+        return lot || '-';
+    }
+    const expiry = String(row.expiry_date).slice(0, row.expiry_is_month_only ? 7 : 10).replaceAll('-', '.');
+    return `${lot} / Ed. ${expiry}`;
+}
+
+function statusOf(row) {
+    if (!row.expiry_date) {
+        return null;
+    }
+    const expiry = String(row.expiry_date).slice(0, 10);
+    const reportDate = String(row.report_date ?? '').slice(0, 10);
+    if (reportDate && expiry <= reportDate) {
+        return { status: 'danger', label: 'Expired' };
+    }
+    if (reportDate && expiry.slice(0, 7) === reportDate.slice(0, 7)) {
+        return { status: 'warning', label: 'Mendekati Expired' };
+    }
+    return null;
+}
+
+const modalOpen = ref(false);
+const isEdit = ref(false);
+const editId = ref(null);
+const form = ref(emptyForm());
+const errors = ref({});
+
+const productOptions = computed(() =>
+    props.products.map((p) => ({ label: `[${p.code}] ${p.name}`, value: String(p.id) })),
+);
+const knownProducts = computed(() =>
+    new Map(props.products.map((p) => [String(p.id), { code: p.code ?? '', name: p.name ?? '' }])),
+);
+
+function emptyForm() {
+    return {
+        report_date: todayYmd(),
+        product_id: '',
+        item_code: '',
+        description: '',
+        parent_code: '',
+        lot_number: '',
+        expiry_date: '',
+        expiry_is_month_only: false,
+        qty: '',
+        remark: '',
+    };
+}
+
+function onProductChange(value) {
+    form.value.product_id = value ? String(value) : '';
+    if (!value) {
+        return;
+    }
+    const info = knownProducts.value.get(String(value));
+    if (info) {
+        form.value.item_code = info.code;
+        form.value.description = info.name;
+    }
+}
+
+function openAdd() {
+    isEdit.value = false;
+    editId.value = null;
+    form.value = emptyForm();
+    errors.value = {};
+    modalOpen.value = true;
+}
+
+function openEdit(row) {
+    isEdit.value = true;
+    editId.value = row.id;
+    form.value = {
+        report_date: String(row.report_date ?? '').slice(0, 10),
+        product_id: row.product_id ? String(row.product_id) : '',
+        item_code: row.item_code ?? '',
+        description: row.description ?? '',
+        parent_code: row.parent_code ?? '',
+        lot_number: row.lot_number ?? '',
+        expiry_date: row.expiry_date ? String(row.expiry_date).slice(0, 10) : '',
+        expiry_is_month_only: Boolean(row.expiry_is_month_only),
+        qty: row.qty ?? '',
+        remark: row.remark ?? '',
+    };
+    errors.value = {};
+    modalOpen.value = true;
+}
+
+async function save() {
+    errors.value = {};
+    const payload = {
+        report_date: form.value.report_date ?? '',
+        product_id: form.value.product_id ? Number(form.value.product_id) : null,
+        item_code: form.value.item_code ?? '',
+        description: form.value.description ?? '',
+        parent_code: form.value.parent_code ?? '',
+        lot_number: form.value.lot_number ?? '',
+        expiry_date: form.value.expiry_date || null,
+        expiry_is_month_only: Boolean(form.value.expiry_is_month_only),
+        qty: form.value.qty === '' || form.value.qty === null ? 0 : Number(form.value.qty),
+        remark: form.value.remark ?? '',
+    };
+    try {
+        if (isEdit.value) {
+            await web.put(`/ed-pendeks/${editId.value}`, payload, { block: true, silent: true });
+            toast.success('ED Pendek diperbarui.');
+        } else {
+            await web.post('/ed-pendeks', payload, { block: true, silent: true });
+            toast.success('ED Pendek ditambahkan.');
+        }
+        modalOpen.value = false;
+        if (payload.report_date !== reportDateFilter.value) {
+            reportDateFilter.value = payload.report_date;
+            query.setFilters({ report_date: payload.report_date });
+        } else {
+            query.fetch();
+        }
+    } catch (e) {
+        if (e.response?.status === 422) {
+            errors.value = e.response.data?.errors ?? {};
+            toast.error(e.response.data?.message ?? 'Periksa kembali isian ED Pendek.');
+        } else {
+            toast.error(e.response?.data?.message ?? 'Gagal menyimpan ED Pendek.');
+        }
+    }
+}
+
+async function deleteBatch() {
+    if (selected.value.length === 0) {
+        toast.warning('Pilih minimal 1 data untuk dihapus.');
+        return;
+    }
+    const ok = await confirm({
+        title: `Hapus ${selected.value.length} ED Pendek?`,
+        message: 'Baris lot yang dipilih akan dihapus dari laporan.',
+        confirmText: 'Ya, hapus',
+        tone: 'destructive',
+    });
+    if (!ok) {
+        return;
+    }
+    try {
+        await web.delete('/ed-pendeks', { data: { ids: selected.value.map(Number) }, block: true, silent: true });
+        toast.success('ED Pendek dihapus.');
+        selected.value = [];
+        query.fetch();
+    } catch (e) {
+        toast.error(e.response?.data?.message ?? 'Gagal menghapus ED Pendek.');
+    }
+}
+
+function openPrint() {
+    if (!reportDateFilter.value) {
+        toast.warning('Pilih tanggal laporan dulu untuk mencetak.');
+        return;
+    }
+    window.open(`/ed-pendeks/print?report_date=${reportDateFilter.value}`, '_blank');
+}
+
+// Import dari stok: pilih lokasi & produk (select async), lot/ED/qty-nya tampil, centang lot, simpan sebagai snapshot.
+const importOpen = ref(false);
+const importDate = ref(todayYmd());
+const importLocations = ref(['center']);
+const importLocationOptions = [
+    { label: 'CENTER', value: 'center' },
+    { label: 'CIBUBUR', value: 'cbb' },
+    { label: 'KARANTINA', value: 'krtn' },
+    { label: 'BADSTOCK', value: 'badstock' },
+    { label: 'DEMO', value: 'demo' },
+];
+const importProductOptions = ref([]);
+const knownImportProducts = ref(new Map());
+const selectedImportProductKey = ref('');
+const importLoading = ref(false);
+const importDetailLoading = ref(false);
+const selectedImportProduct = ref(null);
+const importLotKeys = ref([]);
+const importErrors = ref({});
+
+const importLotColumns = [
+    { key: 'lot', label: 'Lot' },
+    { key: 'expiry', label: 'ED' },
+    { key: 'quantity', label: 'Qty', align: 'right' },
+    { key: 'location', label: 'Lokasi' },
+];
+
+const importLots = computed(() => selectedImportProduct.value?.lots ?? []);
+const selectedImportLots = computed(() => importLots.value.filter((lot) => importLotKeys.value.map(String).includes(String(lot._key))));
+
+function formatImportEd(lot) {
+    if (!lot.expiry_date) {
+        return '-';
+    }
+    return String(lot.expiry_date).slice(0, lot.expiry_is_month_only ? 7 : 10).replaceAll('-', '.');
+}
+
+function openImport() {
+    importDate.value = todayYmd();
+    importLocations.value = ['center'];
+    importProductOptions.value = [];
+    knownImportProducts.value = new Map();
+    selectedImportProductKey.value = '';
+    selectedImportProduct.value = null;
+    importLotKeys.value = [];
+    importErrors.value = {};
+    preloadImportProducts();
+    importTab.value = 'stock';
+    previousDate.value = '';
+    previousRows.value = [];
+    previousLoaded.value = false;
+    previousKeys.value = [];
+    importOpen.value = true;
+}
+
+function importProductKey(product) {
+    return `${product.odoo_id ?? ''}|${product.code ?? ''}`;
+}
+
+// Daftar produk stok dimuat sekali saat modal dibuka / lokasi diganti.
+// Mengetik di select produk hanya menyaring data yang sudah ada di client,
+// tidak menembak API lagi.
+async function preloadImportProducts() {
+    importLoading.value = true;
+    try {
+        const res = await web.get('/ed-pendeks/stock-products', { params: { location: importLocations.value }, block: true, silent: true });
+        const body = res.data?.data ?? [];
+        knownImportProducts.value = new Map(body.map((p) => [importProductKey(p), p]));
+        importProductOptions.value = body.map((p) => ({ label: `[${p.code}] ${p.name}`, value: importProductKey(p) }));
+    } catch (e) {
+        importProductOptions.value = [];
+        knownImportProducts.value = new Map();
+        toast.error(e.response?.data?.message ?? 'Gagal memuat data stok.');
+    } finally {
+        importLoading.value = false;
+    }
+}
+
+// Detail lot satu produk diambil sekali saat dipilih (onchange) atau tombol Cari diklik.
+async function loadImportProductDetail(product) {
+    if (!product?.odoo_id) {
+        return;
+    }
+    importDetailLoading.value = true;
+    try {
+        const res = await web.get('/ed-pendeks/stock-lots', { params: { odoo_id: product.odoo_id, location: importLocations.value }, block: true, silent: true });
+        const detail = res.data?.data ?? {};
+        selectedImportProduct.value = {
+            ...product,
+            ...detail,
+            lots: (detail.lots ?? []).map((lot, i) => ({ ...lot, _key: String(i) })),
+        };
+        importLotKeys.value = [];
+        if (!detail.lots?.length) {
+            toast.warning('Produk ini tidak punya lot stok untuk lokasi terpilih.');
+        }
+    } catch (e) {
+        selectedImportProduct.value = { ...product, lots: [] };
+        importLotKeys.value = [];
+        toast.error(e.response?.data?.message ?? 'Gagal memuat detail stok produk.');
+    } finally {
+        importDetailLoading.value = false;
+    }
+}
+
+function refreshImportDetail() {
+    const product = selectedImportProductKey.value
+        ? knownImportProducts.value.get(String(selectedImportProductKey.value))
+        : null;
+    if (!product) {
+        toast.warning('Pilih produk dulu.');
+        return;
+    }
+    loadImportProductDetail(product);
+}
+
+function clearImportSelection() {
+    selectedImportProductKey.value = '';
+    selectedImportProduct.value = null;
+    importLotKeys.value = [];
+}
+
+function onImportLocationsChange(value) {
+    importLocations.value = Array.isArray(value) ? value.map(String) : [];
+    clearImportSelection();
+    importProductOptions.value = [];
+    knownImportProducts.value = new Map();
+    preloadImportProducts();
+}
+
+function onImportProductChange(value) {
+    selectedImportProductKey.value = value ? String(value) : '';
+    const product = value ? knownImportProducts.value.get(String(value)) : null;
+    if (!product) {
+        selectedImportProduct.value = null;
+        importLotKeys.value = [];
+        return;
+    }
+    loadImportProductDetail(product);
+}
+
+function selectAllImportLots() {
+    importLotKeys.value = importLots.value.map((lot) => lot._key);
+}
+
+async function submitImportItems(items) {
+    importErrors.value = {};
+    const payload = {
+        report_date: importDate.value,
+        items,
+    };
+    try {
+        const res = await web.post('/ed-pendeks/import-stock', payload, { block: true, silent: true });
+        const body = res.data?.data ?? {};
+        const skipped = Number(body.skipped_count ?? 0);
+        toast.success(`Import selesai: ${body.imported_count ?? 0} lot masuk${skipped ? `, ${skipped} dilewati (sudah ada)` : ''}.`);
+        // Modal tetap terbuka agar bisa lanjut import; bersihkan centang yang
+        // sudah diproses supaya tidak ter-import dua kali.
+        importLotKeys.value = [];
+        previousKeys.value = [];
+        reportDateFilter.value = importDate.value;
+        query.setFilters({ report_date: importDate.value });
+    } catch (e) {
+        if (e.response?.status === 422) {
+            importErrors.value = e.response.data?.errors ?? {};
+            toast.error(e.response.data?.message ?? 'Periksa kembali import ED Pendek.');
+        } else {
+            toast.error(e.response?.data?.message ?? 'Gagal import dari stok.');
+        }
+    }
+}
+
+async function saveImport() {
+    const product = selectedImportProduct.value;
+    if (!product || selectedImportLots.value.length === 0) {
+        toast.warning('Pilih produk dan minimal 1 lot dulu.');
+        return;
+    }
+    await submitImportItems(selectedImportLots.value.map((lot) => ({
+        product_id: product.product_id ?? null,
+        item_code: product.code ?? '',
+        description: product.name ?? '',
+        parent_code: '',
+        lot_number: lot.lot || '-',
+        expiry_date: lot.expiry_date || null,
+        expiry_is_month_only: Boolean(lot.expiry_is_month_only),
+        qty: Math.round(Number(lot.quantity ?? 0)),
+        remark: '',
+    })));
+}
+
+// Tab "Tanggal Sebelumnya": salin baris ED Pendek dari laporan tanggal lain.
+const importTab = ref('stock');
+const importTabs = computed(() => [
+    { value: 'stock', label: 'Dari Stok' },
+    { value: 'previous', label: 'Tanggal Sebelumnya', count: previousRows.value.length || undefined },
+]);
+const previousDate = ref('');
+const previousRows = ref([]);
+const previousLoaded = ref(false);
+const previousLoading = ref(false);
+const previousKeys = ref([]);
+
+const previousColumns = [
+    { key: 'item_code', label: 'Item' },
+    { key: 'description', label: 'Description', wrap: true, maxWidth: '260px' },
+    { key: 'lot_number', label: 'Lot / Ed', wrap: true, maxWidth: '200px' },
+    { key: 'qty', label: 'Qty', align: 'right' },
+    { key: 'parent_code', label: 'Unit Induk' },
+    { key: 'remark', label: 'Remark', wrap: true, maxWidth: '160px' },
+];
+
+const selectedPreviousRows = computed(() => previousRows.value.filter((row) => previousKeys.value.map(String).includes(String(row.id))));
+
+async function loadPrevious() {
+    if (!previousDate.value) {
+        toast.warning('Pilih tanggal sumber dulu.');
+        return;
+    }
+    previousLoading.value = true;
+    previousKeys.value = [];
+    try {
+        const res = await web.get('/ed-pendeks/by-date', { params: { report_date: previousDate.value }, block: true, silent: true });
+        previousRows.value = res.data?.data ?? [];
+        previousLoaded.value = true;
+    } catch (e) {
+        previousRows.value = [];
+        previousLoaded.value = true;
+        toast.error(e.response?.data?.message ?? 'Gagal memuat data tanggal sebelumnya.');
+    } finally {
+        previousLoading.value = false;
+    }
+}
+
+function selectAllPrevious() {
+    previousKeys.value = previousRows.value.map((row) => String(row.id));
+}
+
+async function savePreviousImport() {
+    if (selectedPreviousRows.value.length === 0) {
+        toast.warning('Pilih minimal 1 baris dulu.');
+        return;
+    }
+    await submitImportItems(selectedPreviousRows.value.map((row) => ({
+        product_id: row.product_id ?? null,
+        item_code: row.item_code ?? '',
+        description: row.description ?? '',
+        parent_code: row.parent_code ?? '',
+        lot_number: row.lot_number ?? '',
+        expiry_date: row.expiry_date || null,
+        expiry_is_month_only: Boolean(row.expiry_is_month_only),
+        qty: Number(row.qty ?? 0),
+        remark: row.remark ?? '',
+    })));
+}
+
+query.fetch();
+</script>
+
+<template>
+    <AppLayout>
+        <PageHeader :title="title">
+            <template #actions>
+                <Button variant="outline" size="sm" @click="openImport"><Upload /> Import</Button>
+                <Button variant="outline" size="sm" @click="openPrint"><Printer /> Cetak</Button>
+                <Button variant="outline" size="sm" as="a" :href="reportDateFilter ? `/ed-pendeks/export-excel?report_date=${reportDateFilter}` : undefined" :disabled="!reportDateFilter"><FileSpreadsheet /> Export Excel</Button>
+                <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
+                <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
+            </template>
+        </PageHeader>
+        <div class="space-y-4">
+            <TableToolbar
+                v-model="searchBox"
+                placeholder="Cari kode item, deskripsi, lot, unit induk, remark..."
+                :active-count="activeFilterCount"
+                @search="onSearch"
+                @reset="resetFilters"
+            >
+                <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+                <template #filters>
+                    <FormField label="Tanggal Laporan">
+                        <DatePicker v-model="reportDateFilter" placeholder="Pilih tanggal laporan..." @change="onReportDateChange" />
+                    </FormField>
+                </template>
+            </TableToolbar>
+            <DataTable
+                :columns="columns"
+                :rows="query.rows.value"
+                :loading="query.loading.value"
+                :error="query.error.value"
+                :page="query.page.value"
+                :total-pages="query.totalPages.value"
+                :total="query.total.value"
+                :per-page="query.perPage.value"
+                :per-page-options="perPageOptions"
+                :selected="selected"
+                selectable
+                clickable
+                empty-title="Data ED Pendek tidak ditemukan"
+                empty-message="Ubah filter tanggal laporan atau tambah baris lot baru."
+                @update:page="query.setPage"
+                @update:per-page="query.setPerPage"
+                @update:selected="selected = $event"
+                @row-click="openEdit"
+            >
+                <template #cell-report_date="{ row }">{{ formatDate(row.report_date) }}</template>
+                <template #cell-item_code="{ row }">
+                    <span class="font-medium">{{ row.item_code }}</span>
+                    <span v-if="!row.product_id" class="ml-1 text-xs text-muted-foreground">(manual)</span>
+                </template>
+                <template #cell-description="{ row }">
+                    {{ row.description || '-' }}
+                    <span v-if="row.parent_code" class="text-muted-foreground">(Dalam Unit {{ row.parent_code }})</span>
+                </template>
+                <template #cell-lot_number="{ row }">{{ formatEd(row) }}</template>
+                <template #cell-qty="{ row }">{{ formatNumber(row.qty) }}</template>
+                <template #cell-remark="{ row }">{{ row.remark || '-' }}</template>
+                <template #cell-status="{ row }">
+                    <StatusBadge v-if="statusOf(row)" :status="statusOf(row).status">{{ statusOf(row).label }}</StatusBadge>
+                    <span v-else class="text-muted-foreground">-</span>
+                </template>
+            </DataTable>
+        </div>
+
+        <AppModal v-model:open="modalOpen" :title="isEdit ? 'Edit ED Pendek' : 'Tambah ED Pendek'" size="md" persistent>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <FormField label="Tanggal Laporan" required :error="errors.report_date?.[0]">
+                    <DatePicker v-model="form.report_date" placeholder="Pilih tanggal laporan..." />
+                </FormField>
+                <FormField label="Produk" :error="errors.product_id?.[0]">
+                    <SearchableSelect
+                        :model-value="form.product_id"
+                        :options="productOptions"
+                        placeholder="Pilih produk... (ketik kode/nama)"
+                        @update:model-value="onProductChange"
+                    />
+                </FormField>
+                <FormField label="Kode Item" required :error="errors.item_code?.[0]">
+                    <Input v-model="form.item_code" maxlength="100" placeholder="Mis. GLB.PLU-C10" :readonly="Boolean(form.product_id)" :class="form.product_id ? 'bg-slate-100' : ''" />
+                </FormField>
+                <FormField label="Kode Unit Induk" :error="errors.parent_code?.[0]">
+                    <Input v-model="form.parent_code" maxlength="100" placeholder="Mis. DJO.15-1205" />
+                </FormField>
+                <FormField label="Description" :error="errors.description?.[0]" class="sm:col-span-2">
+                    <Textarea v-model="form.description" rows="2" placeholder="Nama/deskripsi produk..." :readonly="Boolean(form.product_id)" :class="form.product_id ? 'bg-slate-100' : ''" />
+                </FormField>
+                <FormField label="Lot" required :error="errors.lot_number?.[0]">
+                    <Input v-model="form.lot_number" maxlength="100" placeholder="Nomor lot..." />
+                </FormField>
+                <FormField label="Qty" :error="errors.qty?.[0]">
+                    <Input v-model="form.qty" type="number" min="0" step="1" placeholder="0" />
+                </FormField>
+                <FormField label="Expired (ED)" :error="errors.expiry_date?.[0]">
+                    <DatePicker v-model="form.expiry_date" placeholder="Pilih ED..." />
+                    <label class="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <input v-model="form.expiry_is_month_only" type="checkbox" class="size-4 accent-primary" />
+                        Hanya bulan (YYYY.MM) — disimpan tanggal terakhir bulan
+                    </label>
+                </FormField>
+                <FormField label="Remark" :error="errors.remark?.[0]">
+                    <Textarea v-model="form.remark" rows="2" maxlength="255" placeholder="Mis. On Proses Repack" />
+                </FormField>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="modalOpen = false">Batal</Button>
+                <Button @click="save"><Save /> Simpan</Button>
+            </template>
+        </AppModal>
+
+        <AppModal v-model:open="importOpen" title="Import ED Pendek" size="xl" persistent>
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <ModalTabs v-model="importTab" :tabs="importTabs" />
+                    <FormField label="Tanggal Laporan" required :error="importErrors.report_date?.[0]">
+                        <DatePicker v-model="importDate" placeholder="Pilih tanggal laporan..." />
+                    </FormField>
+                </div>
+
+                <div v-if="importTab === 'stock'" class="space-y-4">
+                    <div class="grid gap-3 sm:grid-cols-[220px_1fr]">
+                        <FormField label="Lokasi">
+                            <MultiSelect :model-value="importLocations" :options="importLocationOptions" placeholder="Pilih lokasi..." @update:model-value="onImportLocationsChange" />
+                        </FormField>
+                        <FormField label="Produk dari Stok">
+                            <div class="flex gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <SearchableSelect
+                                        :model-value="selectedImportProductKey"
+                                        :options="importProductOptions"
+                                        :loading="importLoading"
+                                        placeholder="Ketik kode/nama produk stok..."
+                                        @update:model-value="onImportProductChange"
+                                    />
+                                </div>
+                                <Button variant="outline" :disabled="!selectedImportProductKey || importDetailLoading" @click="refreshImportDetail"><Search /> Cari</Button>
+                            </div>
+                        </FormField>
+                    </div>
+
+                    <template v-if="selectedImportProduct">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-sm">
+                                <span class="font-semibold">{{ selectedImportProduct.code }}</span>
+                                <span class="ml-2 text-muted-foreground">{{ selectedImportProduct.name }}</span>
+                            </p>
+                            <Button variant="ghost" size="sm" @click="selectAllImportLots">Pilih semua lot</Button>
+                        </div>
+                        <DataTable
+                            :columns="importLotColumns"
+                            :rows="importLots"
+                            :loading="importDetailLoading"
+                            row-key="_key"
+                            :selected="importLotKeys"
+                            selectable
+                            :total="importLots.length"
+                            :total-pages="1"
+                            :per-page="Math.max(importLots.length, 10)"
+                            empty-title="Tidak ada lot"
+                            empty-message="Produk ini tidak punya lot stok."
+                            @update:selected="importLotKeys = $event"
+                        >
+                            <template #cell-expiry="{ row }">{{ formatImportEd(row) }}</template>
+                            <template #cell-quantity="{ row }">{{ formatNumber(row.quantity) }}</template>
+                        </DataTable>
+                    </template>
+                </div>
+
+                <div v-else class="space-y-4">
+                    <div class="flex flex-wrap items-end justify-between gap-3">
+                        <FormField label="Tanggal Sumber" required>
+                            <DatePicker v-model="previousDate" placeholder="Pilih tanggal sumber..." />
+                        </FormField>
+                        <div class="flex gap-2">
+                            <Button variant="outline" :disabled="previousLoading" @click="loadPrevious"><Search /> Tampilkan</Button>
+                            <Button variant="ghost" size="sm" :disabled="previousRows.length === 0" @click="selectAllPrevious">Pilih semua baris</Button>
+                        </div>
+                    </div>
+                    <DataTable
+                        v-if="previousRows.length"
+                        :columns="previousColumns"
+                        :rows="previousRows"
+                        :loading="previousLoading"
+                        :selected="previousKeys"
+                        selectable
+                        :total="previousRows.length"
+                        :total-pages="1"
+                        :per-page="Math.max(previousRows.length, 10)"
+                        empty-title="Tidak ada data"
+                        empty-message="Tidak ada baris pada tanggal sumber."
+                        @update:selected="previousKeys = $event"
+                    >
+                        <template #cell-lot_number="{ row }">{{ formatEd(row) }}</template>
+                        <template #cell-qty="{ row }">{{ formatNumber(row.qty) }}</template>
+                        <template #cell-parent_code="{ row }">{{ row.parent_code || '-' }}</template>
+                        <template #cell-remark="{ row }">{{ row.remark || '-' }}</template>
+                    </DataTable>
+                    <p v-else class="text-sm text-muted-foreground">
+                        {{ previousLoading ? 'Memuat data...' : previousLoaded ? 'Tidak ada data pada tanggal sumber.' : 'Pilih tanggal sumber lalu klik Tampilkan.' }}
+                    </p>
+                </div>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="importOpen = false">Batal</Button>
+                <Button v-if="importTab === 'stock'" :disabled="selectedImportLots.length === 0" @click="saveImport"><Upload /> Import Terpilih{{ selectedImportLots.length ? ` (${selectedImportLots.length})` : '' }}</Button>
+                <Button v-else :disabled="selectedPreviousRows.length === 0" @click="savePreviousImport"><Upload /> Import Terpilih{{ selectedPreviousRows.length ? ` (${selectedPreviousRows.length})` : '' }}</Button>
+            </template>
+        </AppModal>
+    </AppLayout>
+</template>

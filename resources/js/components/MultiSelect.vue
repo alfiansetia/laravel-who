@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { Check, ChevronsUpDown } from '@lucide/vue';
 
 const props = defineProps({
@@ -15,16 +15,56 @@ const emit = defineEmits(['update:modelValue']);
 const open = ref(false);
 const keyword = ref('');
 const rootEl = ref(null);
+const triggerEl = ref(null);
+const panelEl = ref(null);
+const searchInputEl = ref(null);
+const panelStyle = ref({});
 
-function toggle() {
+// Panel di-Teleport ke body + fixed (seperti SearchableSelect) supaya tidak
+// terpotong overflow modal dan selalu di atas modal (z-index di atas z-50 modal).
+function placePanel() {
+    const el = triggerEl.value;
+    if (!el) {
+        return;
+    }
+    const rect = el.getBoundingClientRect();
+    const panelHeight = 288;
+    const margin = 8;
+    const width = Math.max(0, Math.min(rect.width, window.innerWidth - margin * 2));
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const above = spaceBelow < panelHeight + 8 && rect.top > panelHeight + 8;
+    panelStyle.value = {
+        position: 'fixed',
+        left: `${left}px`,
+        width: `${width}px`,
+        zIndex: 200,
+        ...(above
+            ? { bottom: `${Math.max(8, window.innerHeight - rect.top + 4)}px`, maxHeight: `${Math.min(panelHeight, rect.top - 16)}px` }
+            : { top: `${rect.bottom + 4}px`, maxHeight: `${Math.min(panelHeight, spaceBelow - 8)}px` }),
+    };
+}
+
+function onViewport() {
+    if (open.value) {
+        placePanel();
+    }
+}
+
+async function toggle() {
     open.value = !open.value;
+    if (open.value) {
+        await nextTick();
+        placePanel();
+        searchInputEl.value?.focus?.({ preventScroll: true });
+    }
 }
 
 function onOutside(e) {
     if (!open.value) {
         return;
     }
-    if (rootEl.value?.contains(e.target)) {
+    if (triggerEl.value?.contains(e.target) || panelEl.value?.contains(e.target)) {
         return;
     }
     open.value = false;
@@ -40,10 +80,14 @@ watch(open, (v, prev) => {
     if (v) {
         document.addEventListener('pointerdown', onOutside, true);
         document.addEventListener('keydown', onKey, true);
+        window.addEventListener('resize', onViewport);
+        window.addEventListener('scroll', onViewport, true);
     }
     if (prev && !v) {
         document.removeEventListener('pointerdown', onOutside, true);
         document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('resize', onViewport);
+        window.removeEventListener('scroll', onViewport, true);
         keyword.value = '';
     }
 });
@@ -51,6 +95,8 @@ watch(open, (v, prev) => {
 onBeforeUnmount(() => {
     document.removeEventListener('pointerdown', onOutside, true);
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('resize', onViewport);
+    window.removeEventListener('scroll', onViewport, true);
 });
 
 const selectedSet = computed(() => new Set(props.modelValue.map(String)));
@@ -102,6 +148,7 @@ function clearAll() {
 <template>
     <div ref="rootEl" class="relative min-w-0">
         <button
+            ref="triggerEl"
             type="button"
             class="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
             @click="toggle"
@@ -117,8 +164,10 @@ function clearAll() {
                 <ChevronsUpDown class="size-4 text-muted-foreground" />
             </span>
         </button>
-        <div v-if="open" class="absolute z-50 mt-1 w-full rounded-md border bg-white p-1 shadow-lg">
+        <Teleport to="body">
+        <div v-if="open" ref="panelEl" class="pointer-events-auto overflow-y-auto rounded-md border bg-white p-1 shadow-lg" :style="panelStyle">
             <input
+                ref="searchInputEl"
                 v-model="keyword"
                 placeholder="Cari..."
                 class="mb-1 h-8 w-full rounded border px-2 text-base md:text-sm"
@@ -148,5 +197,6 @@ function clearAll() {
                 <p v-if="filtered.length === 0" class="px-2 py-3 text-center text-xs text-muted-foreground">Data tidak ditemukan.</p>
             </div>
         </div>
+        </Teleport>
     </div>
 </template>
