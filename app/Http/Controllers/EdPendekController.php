@@ -33,6 +33,7 @@ class EdPendekController extends Controller
             'update',
             'destroy',
             'destroy_batch',
+            'moveDate',
             'importStock',
         ]);
     }
@@ -136,6 +137,37 @@ class EdPendekController extends Controller
         }
 
         return redirect()->route('ed_pendeks.index')->with('success', 'ED Pendek berhasil dihapus.');
+    }
+
+    /**
+     * Pindahkan tanggal laporan baris terpilih secara massal ke
+     * report_date baru, untuk memperbaiki salah tanggal saat import
+     * tanpa harus mengedit satu per satu.
+     */
+    public function moveDate(Request $request): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:ed_pendeks,id'],
+            'report_date' => ['required', 'date_format:Y-m-d'],
+        ]);
+
+        $updated = EdPendek::query()->whereIn('id', $data['ids'])->count();
+
+        EdPendek::query()
+            ->whereIn('id', $data['ids'])
+            ->update(['report_date' => $data['report_date']]);
+
+        $result = [
+            'updated_count' => $updated,
+            'report_date' => $data['report_date'],
+        ];
+
+        if ($this->isApi($request)) {
+            return $this->sendResponse($result, "Berhasil memindahkan {$updated} ED Pendek ke tanggal {$data['report_date']}.");
+        }
+
+        return redirect()->route('ed_pendeks.index')->with('success', "Berhasil memindahkan {$updated} ED Pendek.");
     }
 
     /**
@@ -485,18 +517,25 @@ class EdPendekController extends Controller
     }
 
     /**
-     * Semua baris ED Pendek pada satu report_date, urut kode item, ED, lot.
+     * Semua baris ED Pendek pada satu report_date untuk print & export,
+     * urut abjad berdasarkan kode produk (products.code); baris manual
+     * tanpa produk mengikuti item_code snapshot-nya. Di dalam produk
+     * yang sama urut ED, lalu lot.
      *
      * @return Collection<int, EdPendek>
      */
     private function reportRows(string $reportDate): Collection
     {
         return EdPendek::query()
-            ->whereDate('report_date', $reportDate)
-            ->orderBy('item_code')
-            ->orderBy('expiry_date')
-            ->orderBy('lot_number')
-            ->orderBy('id')
+            ->from('ed_pendeks')
+            ->leftJoin('products', 'products.id', '=', 'ed_pendeks.product_id')
+            ->select('ed_pendeks.*')
+            ->whereDate('ed_pendeks.report_date', $reportDate)
+            ->orderByRaw('LOWER(TRIM(COALESCE(products.code, ed_pendeks.item_code))) ASC')
+            ->orderBy('ed_pendeks.item_code')
+            ->orderBy('ed_pendeks.expiry_date')
+            ->orderBy('ed_pendeks.lot_number')
+            ->orderBy('ed_pendeks.id')
             ->get();
     }
 

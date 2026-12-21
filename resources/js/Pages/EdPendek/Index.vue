@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { FileSpreadsheet, Printer, Plus, RefreshCw, Save, Search, Trash2, Upload } from '@lucide/vue';
+import { CalendarClock, FileSpreadsheet, Printer, Plus, RefreshCw, Save, Search, Trash2, Upload } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -41,8 +41,6 @@ const query = useTableQuery((p) => web.get('/ed-pendeks', { params: p }), {
 const selected = ref([]);
 const searchBox = ref(props.filters.search ?? '');
 
-const activeFilterCount = computed(() => (reportDateFilter.value ? 1 : 0));
-
 function onSearch(value) {
     query.setSearch(value);
 }
@@ -50,13 +48,6 @@ function onSearch(value) {
 function onReportDateChange(value) {
     reportDateFilter.value = value ?? '';
     query.setFilters({ report_date: reportDateFilter.value });
-}
-
-function resetFilters() {
-    searchBox.value = '';
-    reportDateFilter.value = '';
-    query.setSearch('', 0);
-    query.setFilters({ report_date: '' });
 }
 
 const columns = [
@@ -221,6 +212,43 @@ async function deleteBatch() {
         query.fetch();
     } catch (e) {
         toast.error(e.response?.data?.message ?? 'Gagal menghapus ED Pendek.');
+    }
+}
+
+const moveOpen = ref(false);
+const moveDateValue = ref(todayYmd());
+const moveErrors = ref({});
+
+function openMoveDate() {
+    if (selected.value.length === 0) {
+        toast.warning('Pilih minimal 1 data untuk dipindahkan tanggalnya.');
+        return;
+    }
+    moveDateValue.value = todayYmd();
+    moveErrors.value = {};
+    moveOpen.value = true;
+}
+
+async function saveMoveDate() {
+    if (!moveDateValue.value) {
+        moveErrors.value = { report_date: ['Tanggal tujuan wajib diisi.'] };
+        return;
+    }
+    try {
+        const res = await web.post('/ed-pendeks/move-date', { ids: selected.value.map(Number), report_date: moveDateValue.value }, { block: true, silent: true });
+        const updated = res.data?.data?.updated_count ?? selected.value.length;
+        toast.success(`${updated} ED Pendek dipindahkan ke ${moveDateValue.value}.`);
+        moveOpen.value = false;
+        selected.value = [];
+        reportDateFilter.value = moveDateValue.value;
+        query.setFilters({ report_date: moveDateValue.value });
+    } catch (e) {
+        if (e.response?.status === 422) {
+            moveErrors.value = e.response.data?.errors ?? {};
+            toast.error(e.response.data?.message ?? 'Periksa kembali tanggal tujuan.');
+        } else {
+            toast.error(e.response?.data?.message ?? 'Gagal memindahkan tanggal ED Pendek.');
+        }
     }
 }
 
@@ -498,6 +526,7 @@ query.fetch();
                 <Button variant="outline" size="sm" @click="openImport"><Upload /> Import</Button>
                 <Button variant="outline" size="sm" @click="openPrint"><Printer /> Cetak</Button>
                 <Button variant="outline" size="sm" as="a" :href="reportDateFilter ? `/ed-pendeks/export-excel?report_date=${reportDateFilter}` : undefined" :disabled="!reportDateFilter"><FileSpreadsheet /> Export Excel</Button>
+                <Button variant="outline" size="sm" :disabled="selected.length === 0" @click="openMoveDate"><CalendarClock /> Pindah Tanggal{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <Button variant="destructive" size="sm" :disabled="selected.length === 0" @click="deleteBatch"><Trash2 /> Hapus Terpilih{{ selected.length ? ` (${selected.length})` : '' }}</Button>
                 <Button size="sm" @click="openAdd"><Plus /> Tambah</Button>
             </template>
@@ -506,16 +535,12 @@ query.fetch();
             <TableToolbar
                 v-model="searchBox"
                 placeholder="Cari kode item, deskripsi, lot, unit induk, remark..."
-                :active-count="activeFilterCount"
                 @search="onSearch"
-                @reset="resetFilters"
             >
+                <div class="w-52">
+                    <DatePicker v-model="reportDateFilter" placeholder="Tgl laporan..." @change="onReportDateChange" />
+                </div>
                 <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
-                <template #filters>
-                    <FormField label="Tanggal Laporan">
-                        <DatePicker v-model="reportDateFilter" placeholder="Pilih tanggal laporan..." @change="onReportDateChange" />
-                    </FormField>
-                </template>
             </TableToolbar>
             <DataTable
                 :columns="columns"
@@ -598,6 +623,19 @@ query.fetch();
             <template #footer>
                 <Button variant="ghost" @click="modalOpen = false">Batal</Button>
                 <Button @click="save"><Save /> Simpan</Button>
+            </template>
+        </AppModal>
+
+        <AppModal v-model:open="moveOpen" title="Pindah Tanggal Laporan" size="md" persistent>
+            <div class="space-y-3">
+                <p class="text-sm text-muted-foreground">{{ selected.length }} baris terpilih akan dipindahkan ke tanggal laporan baru.</p>
+                <FormField label="Tanggal Tujuan" required :error="moveErrors.report_date?.[0]">
+                    <DatePicker v-model="moveDateValue" placeholder="Pilih tanggal tujuan..." />
+                </FormField>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="moveOpen = false">Batal</Button>
+                <Button @click="saveMoveDate"><CalendarClock /> Pindahkan</Button>
             </template>
         </AppModal>
 

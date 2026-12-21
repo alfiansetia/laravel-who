@@ -362,6 +362,8 @@ Route::post('ed-pendeks', [EdPendekController::class, 'store'])
     ->name('ed_pendeks.store');
 Route::delete('ed-pendeks', [EdPendekController::class, 'destroy_batch'])
     ->name('ed_pendeks.destroy_batch');
+Route::post('ed-pendeks/move-date', [EdPendekController::class, 'moveDate'])
+    ->name('ed_pendeks.move_date');
 Route::get('ed-pendeks/print', [EdPendekController::class, 'print'])
     ->name('ed_pendeks.print');
 Route::get('ed-pendeks/export-excel', [EdPendekController::class, 'exportExcel'])
