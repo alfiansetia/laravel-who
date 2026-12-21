@@ -692,7 +692,9 @@ query.fetch();
                             @update:selected="importLotKeys = $event"
                         >
                             <template #cell-expiry="{ row }">{{ formatImportEd(row) }}</template>
-                            <template #cell-quantity="{ row }">{{ formatNumber(row.quantity) }}</template>
+                            <template #cell-quantity="{ row }">
+                                <Input v-model="row.quantity" type="number" min="0" step="1" class="ml-auto h-8 w-24 text-right" />
+                            </template>
                         </DataTable>
                     </template>
                 </div>
