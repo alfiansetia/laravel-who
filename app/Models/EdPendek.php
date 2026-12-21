@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -22,6 +23,40 @@ class EdPendek extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * Status ED terhadap satu tanggal laporan: 'expired', 'near'
+     * (mendekati expired), atau null (jauh/putih). ED bulan-saja
+     * dibandingkan per bulan karena tanggal simpannya selalu hari
+     * terakhir bulan tsb: bulan laporan melewati bulan ED berarti
+     * expired, bulan yang sama berarti mendekati expired.
+     */
+    public function expiryStatus(CarbonInterface $reportDate): ?string
+    {
+        if ($this->expiry_date === null) {
+            return null;
+        }
+
+        $expiry = $this->expiry_date->copy()->startOfDay();
+        $reportedAt = $reportDate->copy()->startOfDay();
+
+        if ($this->expiry_is_month_only) {
+            $expiryMonth = $expiry->format('Y-m');
+            $reportedMonth = $reportedAt->format('Y-m');
+
+            if ($reportedMonth > $expiryMonth) {
+                return 'expired';
+            }
+
+            return $reportedMonth === $expiryMonth ? 'near' : null;
+        }
+
+        if ($expiry->lte($reportedAt)) {
+            return 'expired';
+        }
+
+        return $expiry->year === $reportedAt->year && $expiry->month === $reportedAt->month ? 'near' : null;
     }
 
     /**

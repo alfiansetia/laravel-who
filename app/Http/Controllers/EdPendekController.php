@@ -460,11 +460,11 @@ class EdPendekController extends Controller
             /** @var EdPendek $row */
             $row = $line['row'];
 
-            $expired = $row->expiry_date !== null && $row->expiry_date->startOfDay()->lte($reportDate);
-            // Mendekati expired: ED di bulan laporan yang sama dan belum lewat.
-            $nearExpired = ! $expired && $row->expiry_date !== null
-                && $row->expiry_date->year === $reportDate->year
-                && $row->expiry_date->month === $reportDate->month;
+            // Status ED sadar month_only (model): ED bulan-saja
+            // dibandingkan per bulan, bukan per tanggal simpanan.
+            $expiryStatus = $row->expiryStatus($reportDate);
+            $expired = $expiryStatus === 'expired';
+            $nearExpired = $expiryStatus === 'near';
 
             if ($line['first']) {
                 $sheet->setCellValue("A{$excelRow}", $line['no']);

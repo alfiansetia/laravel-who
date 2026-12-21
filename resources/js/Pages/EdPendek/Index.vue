@@ -76,10 +76,24 @@ function statusOf(row) {
     }
     const expiry = String(row.expiry_date).slice(0, 10);
     const reportDate = String(row.report_date ?? '').slice(0, 10);
-    if (reportDate && expiry <= reportDate) {
+    if (!reportDate) {
+        return null;
+    }
+    // Sama seperti print/export: ED bulan-saja dibandingkan per bulan
+    // terhadap tanggal laporan baris ini, bukan hari ini.
+    if (row.expiry_is_month_only) {
+        if (reportDate.slice(0, 7) > expiry.slice(0, 7)) {
+            return { status: 'danger', label: 'Expired' };
+        }
+        if (reportDate.slice(0, 7) === expiry.slice(0, 7)) {
+            return { status: 'warning', label: 'Mendekati Expired' };
+        }
+        return null;
+    }
+    if (expiry <= reportDate) {
         return { status: 'danger', label: 'Expired' };
     }
-    if (reportDate && expiry.slice(0, 7) === reportDate.slice(0, 7)) {
+    if (expiry.slice(0, 7) === reportDate.slice(0, 7)) {
         return { status: 'warning', label: 'Mendekati Expired' };
     }
     return null;
@@ -301,10 +315,10 @@ function formatImportEd(lot) {
 // tanggal laporan import (termasuk yang sudah lewat); ED kosong/false
 // (null dari backend) tidak ditandai.
 function importLotRowClass(lot) {
-    if (!lot.expiry_date) {
+    if (!lot.expiry_date || !importDate.value) {
         return '';
     }
-    const base = String(importDate.value || todayYmd()).slice(0, 10);
+    const base = String(importDate.value).slice(0, 10);
     const limit = new Date(`${base}T00:00:00`);
     limit.setMonth(limit.getMonth() + 6);
     const limitYmd = `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(limit.getDate()).padStart(2, '0')}`;
