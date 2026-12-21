@@ -305,24 +305,35 @@ class EdPendekController extends Controller
         $reportDate = $data['report_date'] ?? now()->toDateString();
         $imported = 0;
         $skipped = 0;
+        $skippedItems = [];
 
-        DB::transaction(function () use ($data, $reportDate, &$imported, &$skipped): void {
+        DB::transaction(function () use ($data, $reportDate, &$imported, &$skipped, &$skippedItems): void {
+            // Validasi duplikat dinormalisasi (item + lot pada tanggal tsb):
+            // lot lama bertitik ("F2A1.") tetap terdeteksi sama dengan
+            // "F2A1", dan beda huruf/spasi pinggir tidak membuat lolos.
+            $existingKeys = [];
+            foreach (EdPendek::query()
+                ->whereDate('report_date', $reportDate)
+                ->get(['item_code', 'lot_number']) as $existing) {
+                $existingKeys[$this->importDuplicateKey((string) $existing->item_code, (string) $existing->lot_number)] = true;
+            }
+
             foreach ($data['items'] as $item) {
                 $row = $this->prepareRow(array_merge($item, ['report_date' => $reportDate]));
+                $key = $this->importDuplicateKey((string) $row['item_code'], (string) $row['lot_number']);
 
-                $exists = EdPendek::query()
-                    ->whereDate('report_date', $reportDate)
-                    ->where('item_code', $row['item_code'])
-                    ->where('lot_number', $row['lot_number'])
-                    ->exists();
-
-                if ($exists) {
+                if (isset($existingKeys[$key])) {
                     $skipped++;
+                    $skippedItems[] = [
+                        'item_code' => $row['item_code'],
+                        'lot_number' => $row['lot_number'],
+                    ];
 
                     continue;
                 }
 
                 EdPendek::create($row);
+                $existingKeys[$key] = true;
                 $imported++;
             }
         });
@@ -330,6 +341,7 @@ class EdPendekController extends Controller
         $result = [
             'imported_count' => $imported,
             'skipped_count' => $skipped,
+            'skipped_items' => $skippedItems,
             'report_date' => $reportDate,
         ];
 
@@ -700,6 +712,15 @@ class EdPendekController extends Controller
     private function normalizeStockLot(string $lot): string
     {
         return trim(str_replace('.', '', $this->cleanCode($lot)));
+    }
+
+    /**
+     * Kunci validasi duplikat import: item_code ternormalisasi + nomor lot
+     * tanpa titik, dibandingkan tanpa membedakan huruf.
+     */
+    private function importDuplicateKey(string $itemCode, string $lotNumber): string
+    {
+        return $this->normalizeCode($itemCode).'|'.mb_strtolower($this->normalizeStockLot($lotNumber));
     }
 
     /**

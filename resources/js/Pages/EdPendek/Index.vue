@@ -297,6 +297,20 @@ function formatImportEd(lot) {
     return String(lot.expiry_date).slice(0, lot.expiry_is_month_only ? 7 : 10).replaceAll('-', '.');
 }
 
+// Baris lot ditandai kuning bila ED-nya tidak lebih dari 6 bulan setelah
+// tanggal laporan import (termasuk yang sudah lewat); ED kosong/false
+// (null dari backend) tidak ditandai.
+function importLotRowClass(lot) {
+    if (!lot.expiry_date) {
+        return '';
+    }
+    const base = String(importDate.value || todayYmd()).slice(0, 10);
+    const limit = new Date(`${base}T00:00:00`);
+    limit.setMonth(limit.getMonth() + 6);
+    const limitYmd = `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(limit.getDate()).padStart(2, '0')}`;
+    return String(lot.expiry_date).slice(0, 10) <= limitYmd ? 'bg-yellow-100' : '';
+}
+
 function openImport() {
     importDate.value = todayYmd();
     importLocations.value = ['center'];
@@ -416,6 +430,10 @@ async function submitImportItems(items) {
         const body = res.data?.data ?? {};
         const skipped = Number(body.skipped_count ?? 0);
         toast.success(`Import selesai: ${body.imported_count ?? 0} lot masuk${skipped ? `, ${skipped} dilewati (sudah ada)` : ''}.`);
+        if (skipped > 0) {
+            const names = (body.skipped_items ?? []).slice(0, 3).map((item) => `${item.item_code} lot ${item.lot_number}`).join(', ');
+            toast.warning(`Sudah ada di tanggal ${importDate.value}: ${names}${skipped > 3 ? ' dst.' : ''}.`);
+        }
         // Modal tetap terbuka agar bisa lanjut import; bersihkan centang yang
         // sudah diproses supaya tidak ter-import dua kali.
         importLotKeys.value = [];
@@ -682,6 +700,7 @@ query.fetch();
                             :rows="importLots"
                             :loading="importDetailLoading"
                             row-key="_key"
+                            :row-class="importLotRowClass"
                             :selected="importLotKeys"
                             selectable
                             :total="importLots.length"
