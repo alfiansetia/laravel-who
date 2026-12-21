@@ -243,27 +243,35 @@ function mapMoveLines(detail) {
 }
 
 // Kelompokkan baris lot per produk seperti hasil sync BE: 1 produk = 1 baris,
-// qty dijumlah, lot digabung (maks 2 baris ber-SN, lebih dari itu dikosongkan).
+// qty dijumlah; lot dikelompokkan per lot/ED dengan qty masing-masing
+// ditambahkan (maks 2 kelompok, lebih dari itu dikosongkan).
 function groupMoveLines(lines) {
     const map = new Map();
     for (const l of lines) {
         const key = l.product_code || l.product || '-';
         if (!map.has(key)) {
-            map.set(key, { product_code: l.product_code, product: l.product, qty: 0, lots: [] });
+            map.set(key, { product_code: l.product_code, product: l.product, qty: 0, lotQty: new Map() });
         }
         const g = map.get(key);
-        g.qty += Number(String(l.qty ?? '').split(' ')[0]) || 0;
+        const lineQty = Number(String(l.qty ?? '').split(' ')[0]) || 0;
+        g.qty += lineQty;
         if (l.sn) {
-            g.lots.push(l.lot);
+            g.lotQty.set(l.lot, (g.lotQty.get(l.lot) ?? 0) + lineQty);
         }
     }
-    return [...map.values()].map((g, i) => ({
-        id: `g-${i}`,
-        product_code: g.product_code,
-        product: g.product,
-        qty: g.qty > 0 ? `${g.qty} Ea` : '',
-        lot: g.lots.length > 0 && g.lots.length <= 2 ? [...new Set(g.lots)].join(', ') : '',
-    }));
+    return [...map.values()].map((g, i) => {
+        const labels = [...g.lotQty.keys()];
+        const multiple = labels.length > 1;
+        return {
+            id: `g-${i}`,
+            product_code: g.product_code,
+            product: g.product,
+            qty: g.qty > 0 ? `${g.qty} Ea` : '',
+            lot: labels.length >= 1 && labels.length <= 2
+                ? labels.map((label) => (multiple ? `${label} (${Number(g.lotQty.get(label).toFixed(3))})` : label)).join(', ')
+                : '',
+        };
+    });
 }
 
 const groupedDoLines = computed(() => groupMoveLines(doLines.value));

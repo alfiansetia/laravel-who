@@ -466,22 +466,33 @@ class AlamatBaruController extends Controller
                     }
                 });
 
-                if ($lot->count() <= 2) {
-                    $values = $lot->map(function ($item) {
-                        $lot = clean_lot_name($item['lot_id'][1] ?? '');
-                        $ed = $item['expired_date_do'] ?? '';
-                        if ($lot && $ed) {
-                            $ed = odoo_datetime($ed, 'd/m/Y');
+                // Kelompokkan per lot/ED dan jumlahkan qty-nya: bila ada
+                // lebih dari satu kelompok (maks. 2, lebih dari itu tetap
+                // dikosongkan seperti sebelumnya), tampilkan qty per lot,
+                // mis. "AAA Ed. 01/01/2028 (3), BBB Ed. 02/01/2028 (4)".
+                $groupedLots = [];
+                foreach ($lot as $line) {
+                    $lotName = clean_lot_name($line['lot_id'][1] ?? '');
+                    if (! $lotName) {
+                        continue;
+                    }
 
-                            return $lot.' Ed. '.$ed;
-                        } elseif ($lot) {
-                            return $lot;
+                    $edText = odoo_datetime($line['expired_date_do'] ?? '', 'd/m/Y');
+                    $label = $lotName.($edText !== '' && $edText !== 'False' ? ' Ed. '.$edText : '');
+                    $groupedLots[$label] = ($groupedLots[$label] ?? 0.0) + (float) ($line['qty_done'] ?? 0);
+                }
+
+                $values = '';
+                if (count($groupedLots) >= 1 && count($groupedLots) <= 2) {
+                    $multiple = count($groupedLots) > 1;
+                    $values = collect($groupedLots)->map(function (float $qty, string $label) use ($multiple): string {
+                        if (! $multiple) {
+                            return $label;
                         }
+                        $qtyText = rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.');
 
-                        return null;
-                    })->filter()->unique()->values()->implode(', ');
-                } else {
-                    $values = '';
+                        return $label.' ('.$qtyText.')';
+                    })->implode(', ');
                 }
 
                 preg_match('/\[(.*?)\]/', ($item['product_id'][1] ?? ''), $matches);
