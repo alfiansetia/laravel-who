@@ -171,23 +171,21 @@ class EdPendekController extends Controller
     }
 
     /**
-     * JSON: semua baris ED Pendek pada satu report_date (untuk tab
-     * "Tanggal Sebelumnya" di modal import), urut kode item, ED, lot.
+     * JSON: semua baris ED Pendek pada satu report_date tanpa paging
+     * (untuk tab "Tanggal Sebelumnya" di modal import dan tampilan
+     * laporan statis ala print di index), urut sama persis dengan
+     * print/export lewat reportRows(); search mengikuti filter tabel.
      */
     public function byDate(Request $request): JsonResponse
     {
         $data = $request->validate([
             'report_date' => ['required', 'date_format:Y-m-d'],
+            'search' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $rows = EdPendek::query()
-            ->whereDate('report_date', $data['report_date'])
-            ->with(['product:id,code,name', 'parentProduct:id,code,name'])
-            ->orderBy('item_code')
-            ->orderBy('expiry_date')
-            ->orderBy('lot_number')
-            ->orderBy('id')
-            ->get();
+        $search = $request->filled('search') ? trim($request->string('search')->toString()) : null;
+        $rows = $this->reportRows($data['report_date'], $search);
+        $rows->load(['product:id,code,name', 'parentProduct:id,code,name']);
 
         return $this->sendResponse($rows, 'Success!');
     }
@@ -536,14 +534,18 @@ class EdPendekController extends Controller
      *
      * @return Collection<int, EdPendek>
      */
-    private function reportRows(string $reportDate): Collection
+    private function reportRows(string $reportDate, ?string $search = null): Collection
     {
-        return EdPendek::query()
-            ->from('ed_pendeks')
-            ->leftJoin('products', 'products.id', '=', 'ed_pendeks.product_id')
-            ->select('ed_pendeks.*')
-            ->whereDate('ed_pendeks.report_date', $reportDate)
-            ->orderByRaw('LOWER(TRIM(COALESCE(products.code, ed_pendeks.item_code))) ASC')
+        $query = $this->applySearch(
+            EdPendek::query()
+                ->from('ed_pendeks')
+                ->leftJoin('products', 'products.id', '=', 'ed_pendeks.product_id')
+                ->select('ed_pendeks.*')
+                ->whereDate('ed_pendeks.report_date', $reportDate),
+            $search
+        );
+
+        return $query->orderByRaw('LOWER(TRIM(COALESCE(products.code, ed_pendeks.item_code))) ASC')
             ->orderBy('ed_pendeks.item_code')
             ->orderBy('ed_pendeks.expiry_date')
             ->orderBy('ed_pendeks.lot_number')

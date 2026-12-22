@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { CalendarClock, FileSpreadsheet, Printer, Plus, RefreshCw, Save, Search, Trash2, Upload } from '@lucide/vue';
+import { CalendarClock, FileSpreadsheet, List, Printer, Plus, RefreshCw, Save, Search, Table, Trash2, Upload } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -41,13 +41,148 @@ const query = useTableQuery((p) => web.get('/ed-pendeks', { params: p }), {
 const selected = ref([]);
 const searchBox = ref(props.filters.search ?? '');
 
+// Tampilan laporan statis ala print: semua baris satu tanggal tanpa paging
+// dan tanpa baris jeda antar-item. Dimuat lazy saat dibuka, lalu ikut
+// ter-refresh setiap ada perubahan data (seperti grouping di APAR).
+const viewMode = ref('table');
+const reportRows = ref([]);
+const reportLoading = ref(false);
+const reportError = ref('');
+const reportLoaded = ref(false);
+let reportRun = 0;
+let reportDebounce = null;
+const qtySavePromises = new Set();
+
+const reportItemCount = computed(() => reportRows.value.filter((row) => row._isFirst).length);
+
+async function loadReportRows(search = searchBox.value) {
+    if (!reportDateFilter.value) {
+        reportRows.value = [];
+        toast.warning('Pilih tanggal laporan dulu untuk tampilan laporan statis.');
+        return;
+    }
+    const run = ++reportRun;
+    // Jangan sampai reload membaca qty lama saat autosave edit qty masih berjalan.
+    if (qtySavePromises.size > 0) {
+        await Promise.allSettled([...qtySavePromises]);
+    }
+    if (run !== reportRun) {
+        return;
+    }
+    reportLoaded.value = true;
+    reportLoading.value = true;
+    reportError.value = '';
+    try {
+        const res = await web.get('/ed-pendeks/by-date', {
+            params: { report_date: reportDateFilter.value, search: String(search ?? '').trim() || undefined },
+            silent: true,
+        });
+        if (run !== reportRun) {
+            return;
+        }
+        const rows = res.data?.data ?? [];
+        let no = 0;
+        let prevItemCode = null;
+        reportRows.value = rows.map((row) => {
+            const isFirst = row.item_code !== prevItemCode;
+            prevItemCode = row.item_code;
+            if (isFirst) {
+                no++;
+            }
+            return { ...row, _isFirst: isFirst, _no: isFirst ? no : null, _savedQty: Number(row.qty ?? 0), _savingQty: false };
+        });
+    } catch (e) {
+        if (run !== reportRun) {
+            return;
+        }
+        reportRows.value = [];
+        reportError.value = e.response?.data?.message ?? 'Gagal memuat laporan statis.';
+        toast.error(reportError.value);
+    } finally {
+        if (run === reportRun) {
+            reportLoading.value = false;
+        }
+    }
+}
+
+function setView(mode) {
+    viewMode.value = mode;
+    if (mode === 'report') {
+        loadReportRows();
+    } else {
+        // Segarkan tabel utama supaya perubahan qty dari tampilan statis ikut terlihat.
+        query.fetch();
+    }
+}
+
+function refreshCurrent() {
+    if (viewMode.value === 'report') {
+        loadReportRows();
+    } else {
+        query.fetch();
+    }
+}
+
+function refreshReport() {
+    if (reportLoaded.value) {
+        loadReportRows();
+    }
+}
+
+// Simpan qty satu baris langsung ke DB (blur / Enter di input Qty tampilan statis).
+async function saveReportQty(row) {
+    if (!row || row._savingQty) {
+        return;
+    }
+    const qty = Math.max(0, Math.round(Number(row.qty) || 0));
+    if (qty === Number(row._savedQty ?? 0)) {
+        row.qty = qty;
+        return;
+    }
+    row._savingQty = true;
+    const payload = {
+        report_date: String(row.report_date ?? '').slice(0, 10),
+        product_id: row.product_id ? Number(row.product_id) : null,
+        item_code: row.item_code ?? '',
+        description: row.description ?? '',
+        parent_code: row.parent_code ?? '',
+        lot_number: row.lot_number ?? '',
+        expiry_date: row.expiry_date ? String(row.expiry_date).slice(0, 10) : null,
+        expiry_is_month_only: Boolean(row.expiry_is_month_only),
+        qty,
+        remark: row.remark ?? '',
+    };
+    const request = web.put(`/ed-pendeks/${row.id}`, payload, { block: false, silent: true })
+        .then(() => {
+            row.qty = qty;
+            row._savedQty = qty;
+        })
+        .catch((e) => {
+            row.qty = row._savedQty;
+            toast.error(e.response?.data?.message ?? 'Gagal menyimpan qty.');
+        })
+        .finally(() => {
+            row._savingQty = false;
+            qtySavePromises.delete(request);
+        });
+    qtySavePromises.add(request);
+    await request;
+}
+
 function onSearch(value) {
     query.setSearch(value);
+    clearTimeout(reportDebounce);
+    reportDebounce = setTimeout(() => {
+        if (reportLoaded.value) {
+            loadReportRows(value);
+        }
+    }, 1000);
 }
 
 function onReportDateChange(value) {
     reportDateFilter.value = value ?? '';
     query.setFilters({ report_date: reportDateFilter.value });
+    refreshReport();
 }
 
 const columns = [
@@ -97,6 +232,21 @@ function statusOf(row) {
         return { status: 'warning', label: 'Mendekati Expired' };
     }
     return null;
+}
+
+// Sama seperti print: Qty Expired latar merah, Mendekati Expired kuning;
+// remark kosong pada baris expired ditampilkan "Expired".
+function reportQtyClass(row) {
+    const status = statusOf(row)?.status;
+    return status === 'danger' ? 'bg-red-500' : status === 'warning' ? 'bg-yellow-300' : '';
+}
+
+function reportRemark(row) {
+    const remark = String(row.remark ?? '').trim();
+    if (remark) {
+        return remark;
+    }
+    return statusOf(row)?.status === 'danger' ? 'Expired' : '';
 }
 
 const modalOpen = ref(false);
@@ -195,6 +345,7 @@ async function save() {
         } else {
             query.fetch();
         }
+        refreshReport();
     } catch (e) {
         if (e.response?.status === 422) {
             errors.value = e.response.data?.errors ?? {};
@@ -224,6 +375,7 @@ async function deleteBatch() {
         toast.success('ED Pendek dihapus.');
         selected.value = [];
         query.fetch();
+        refreshReport();
     } catch (e) {
         toast.error(e.response?.data?.message ?? 'Gagal menghapus ED Pendek.');
     }
@@ -256,6 +408,7 @@ async function saveMoveDate() {
         selected.value = [];
         reportDateFilter.value = moveDateValue.value;
         query.setFilters({ report_date: moveDateValue.value });
+        refreshReport();
     } catch (e) {
         if (e.response?.status === 422) {
             moveErrors.value = e.response.data?.errors ?? {};
@@ -454,6 +607,7 @@ async function submitImportItems(items) {
         previousKeys.value = [];
         reportDateFilter.value = importDate.value;
         query.setFilters({ report_date: importDate.value });
+        refreshReport();
     } catch (e) {
         if (e.response?.status === 422) {
             importErrors.value = e.response.data?.errors ?? {};
@@ -572,9 +726,12 @@ query.fetch();
                 <div class="w-52">
                     <DatePicker v-model="reportDateFilter" placeholder="Tgl laporan..." @change="onReportDateChange" />
                 </div>
-                <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+                <Button :variant="viewMode === 'table' ? 'secondary' : 'outline'" size="sm" @click="setView('table')"><Table /> Tabel</Button>
+                <Button :variant="viewMode === 'report' ? 'secondary' : 'outline'" size="sm" @click="setView('report')"><List /> Laporan Statis</Button>
+                <Button variant="outline" size="sm" @click="refreshCurrent"><RefreshCw /> Segarkan</Button>
             </TableToolbar>
             <DataTable
+                v-if="viewMode === 'table'"
                 :columns="columns"
                 :rows="query.rows.value"
                 :loading="query.loading.value"
@@ -611,6 +768,55 @@ query.fetch();
                     <span v-else class="text-muted-foreground">-</span>
                 </template>
             </DataTable>
+            <div v-else class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-sm text-muted-foreground">
+                        {{ reportRows.length }} baris · {{ reportItemCount }} item<span v-if="reportDateFilter"> · {{ formatDate(reportDateFilter) }}</span>
+                    </p>
+                    <p class="text-xs text-muted-foreground">Qty bisa langsung diubah — tekan Enter / klik luar untuk menyimpan.</p>
+                </div>
+                <p v-if="reportLoading" class="rounded-lg border bg-white px-4 py-10 text-center text-sm text-muted-foreground">Memuat laporan...</p>
+                <p v-else-if="reportError" class="rounded-lg border bg-white px-4 py-10 text-center text-sm text-destructive">{{ reportError }}</p>
+                <p v-else-if="reportRows.length === 0" class="rounded-lg border bg-white px-4 py-10 text-center text-sm text-muted-foreground">Tidak ada data pada tanggal laporan ini.</p>
+                <div v-else class="max-h-[70vh] overflow-auto rounded-lg border bg-white">
+                    <table class="w-full border-separate border-spacing-0 text-sm">
+                        <colgroup>
+                            <col style="width: 4%" />
+                            <col style="width: 17%" />
+                            <col style="width: 28%" />
+                            <col style="width: 23%" />
+                            <col style="width: 12%" />
+                            <col style="width: 16%" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky top-0 z-10 border-b border-slate-300 bg-slate-50 px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">No</th>
+                                <th class="sticky top-0 z-10 border-b border-slate-300 bg-slate-50 px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Item</th>
+                                <th class="sticky top-0 z-10 border-b border-slate-300 bg-slate-50 px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Description</th>
+                                <th class="sticky top-0 z-10 border-b border-slate-300 bg-slate-50 px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Lot / Ed</th>
+                                <th class="sticky top-0 z-10 border-b border-slate-300 bg-slate-50 px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Qty</th>
+                                <th class="sticky top-0 z-10 border-b border-slate-300 bg-slate-50 px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Remark</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in reportRows" :key="row.id">
+                                <td class="border-b border-slate-200 px-2 py-1.5 text-center align-top">{{ row._isFirst ? row._no : '' }}</td>
+                                <td class="border-b border-slate-200 px-2 py-1.5 align-top font-medium">{{ row._isFirst ? row.item_code : '' }}</td>
+                                <td class="border-b border-slate-200 px-2 py-1.5 align-top">
+                                    <template v-if="row._isFirst">
+                                        {{ row.description || '' }}<span v-if="row.parent_code" class="text-red-600">{{ row.description ? ' ' : '' }}(Dalam Unit {{ row.parent_code }})</span>
+                                    </template>
+                                </td>
+                                <td class="border-b border-slate-200 px-2 py-1.5 align-top">{{ formatEd(row) }}</td>
+                                <td class="border-b border-slate-200 px-2 py-1 text-center align-top" :class="reportQtyClass(row)">
+                                    <Input v-model="row.qty" type="number" min="0" step="1" :disabled="row._savingQty" title="Qty bisa langsung diubah — Enter / klik luar untuk menyimpan" class="mx-auto h-8 w-24 border-transparent bg-transparent text-center shadow-none" @blur="saveReportQty(row)" @keydown.enter.prevent="$event.target.blur()" />
+                                </td>
+                                <td class="border-b border-slate-200 px-2 py-1.5 align-top" :class="statusOf(row)?.status === 'danger' ? 'font-semibold text-red-600' : ''">{{ reportRemark(row) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
 
         <AppModal v-model:open="modalOpen" :title="isEdit ? 'Edit ED Pendek' : 'Tambah ED Pendek'" size="md" persistent>
