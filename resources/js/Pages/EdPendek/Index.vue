@@ -543,7 +543,7 @@ async function savePreviousImport() {
         lot_number: row.lot_number ?? '',
         expiry_date: row.expiry_date || null,
         expiry_is_month_only: Boolean(row.expiry_is_month_only),
-        qty: Number(row.qty ?? 0),
+        qty: Math.max(0, Math.round(Number(row.qty) || 0)),
         remark: row.remark ?? '',
     })));
 }
@@ -757,7 +757,9 @@ query.fetch();
                         @update:selected="previousKeys = $event"
                     >
                         <template #cell-lot_number="{ row }">{{ formatEd(row) }}</template>
-                        <template #cell-qty="{ row }">{{ formatNumber(row.qty) }}</template>
+                        <template #cell-qty="{ row }">
+                            <Input v-model="row.qty" type="number" min="0" step="1" class="ml-auto h-8 w-24 text-right" />
+                        </template>
                         <template #cell-parent_code="{ row }">{{ row.parent_code || '-' }}</template>
                         <template #cell-remark="{ row }">{{ row.remark || '-' }}</template>
                     </DataTable>
