@@ -16,7 +16,7 @@ class LotServices
 
     public function __construct(private OdooClient $odoo) {}
 
-    public function getAll(string $query = '', int $limit = 80, int $offset = 0, ?string $product = null): array
+    public function getAll(string $query = '', int $limit = 80, int $offset = 0, ?string $product = null, ?string $qtyOp = null, ?float $qtyValue = null): array
     {
         $domain = [];
         if (! empty($product)) {
@@ -26,9 +26,81 @@ class LotServices
             $domain[] = ['name', 'ilike', $query];
         }
 
+        if ($qtyOp !== null && $qtyValue !== null) {
+            $domain = array_merge($this->qtyFilterDomain($qtyOp, $qtyValue), $domain);
+        }
+
         return $this->odoo->searchRead('stock.production.lot', $domain, self::LIST_FIELDS, $limit, $offset, '', [
             'search_default_group_by_product' => 1,
         ]);
+    }
+
+    /**
+     * Domain lot yang stoknya (product_qty1) memenuhi operator terhadap
+     * $value. product_qty1 adalah field hitungan tanpa search di Odoo
+     * (domain atasnya diabaikan), jadi nilainya disamai dengan jumlah
+     * quantity stock.quant lokasi internal per lot_id — lot yang tidak
+     * punya quant internal berarti stoknya 0.
+     *
+     * @return array<int, mixed>
+     */
+    private function qtyFilterDomain(string $operator, float $value): array
+    {
+        $groups = $this->odoo->readGroup('stock.quant', [
+            ['location_id.usage', '=', 'internal'],
+            ['lot_id', '!=', false],
+        ], ['quantity'], ['lot_id'], ['lazy' => false]);
+
+        $allIds = [];
+        $passIds = [];
+
+        foreach ($groups as $group) {
+            $lotId = (int) ($group['lot_id'][0] ?? 0);
+
+            if ($lotId <= 0) {
+                continue;
+            }
+
+            $allIds[] = $lotId;
+
+            if ($this->qtyMatches((float) ($group['quantity'] ?? 0), $operator, $value)) {
+                $passIds[] = $lotId;
+            }
+        }
+
+        if ($allIds === []) {
+            return [];
+        }
+
+        $domain = [];
+
+        if ($passIds !== []) {
+            $domain[] = ['id', 'in', $passIds];
+        }
+
+        // Lot tanpa quant internal berstok 0: ikut bila 0 memenuhi operator.
+        if ($this->qtyMatches(0.0, $operator, $value)) {
+            $domain[] = ['id', 'not in', $allIds];
+        }
+
+        if (count($domain) === 2) {
+            array_unshift($domain, '|');
+        }
+
+        // Tidak ada yang lolos sama sekali.
+        return $domain !== [] ? $domain : [['id', 'in', []]];
+    }
+
+    private function qtyMatches(float $qty, string $operator, float $value): bool
+    {
+        return match ($operator) {
+            '>' => $qty > $value,
+            '<' => $qty < $value,
+            '=' => abs($qty - $value) < 1e-9,
+            '>=' => $qty >= $value,
+            '<=' => $qty <= $value,
+            default => false,
+        };
     }
 
     public function detail(int $id): array

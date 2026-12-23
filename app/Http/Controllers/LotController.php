@@ -18,7 +18,16 @@ class LotController extends Controller
             $search = (string) ($request->input('search') ?? '');
             $product = $request->filled('product') ? $request->input('product') : null;
 
-            $response = $lots->getAll($search, $perPage, $offset, $product);
+            $qtyData = $request->validate([
+                'qty_op' => ['nullable', 'required_with:qty_value', 'in:>,<,=,>=,<='],
+                'qty_value' => ['nullable', 'required_with:qty_op', 'numeric', 'min:0'],
+            ]);
+            $qtyOp = $qtyData['qty_op'] ?? null;
+            $qtyValue = isset($qtyData['qty_value']) && $qtyData['qty_value'] !== '' && $qtyData['qty_value'] !== null
+                ? (float) $qtyData['qty_value']
+                : null;
+
+            $response = $lots->getAll($search, $perPage, $offset, $product, $qtyOp, $qtyValue);
             $total = Arr::get($response, 'length', 0);
             $data = Arr::get($response, 'records', []);
 
@@ -33,7 +42,7 @@ class LotController extends Controller
 
         return Inertia::render('Lot/Index', [
             'title' => 'Data Lot',
-            'filters' => $request->only(['search', 'page', 'product']),
+            'filters' => $request->only(['search', 'page', 'product', 'qty_op', 'qty_value']),
         ]);
     }
 

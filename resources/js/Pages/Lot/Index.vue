@@ -26,7 +26,11 @@ const toast = useToast();
 const query = useTableQuery((p) => api.get('/lot', { params: p }), {
     search: props.filters.search ?? '',
     page: Number(props.filters.page ?? 1),
-    filters: { product: props.filters.product ?? '' },
+    filters: {
+        product: props.filters.product ?? '',
+        qty_op: props.filters.qty_op ?? '',
+        qty_value: props.filters.qty_value ?? '',
+    },
 });
 const productOptions = ref([]);
 const loadingProducts = ref(false);
@@ -36,14 +40,44 @@ const traceTable = useClientTable(null, {
     searchKeys: ['ref', 'product', 'date', 'lot', 'from', 'to', 'qty'],
 });
 
-const activeCount = computed(() => (query.filters.value.product ? 1 : 0));
+const hasQtyFilter = computed(() => String(query.filters.value.qty_value ?? '') !== '');
+
+const activeCount = computed(() => (query.filters.value.product ? 1 : 0) + (hasQtyFilter.value ? 1 : 0));
 
 const searchBox = ref(props.filters.search ?? '');
 
+// Filter stok: operator + nilai di panel filter. Nilai diterapkan saat
+// blur/Enter (bukan per ketikan); kosong = filter stok tidak aktif.
+const qtyOpOptions = [
+    { label: 'Lebih dari (>)', value: '>' },
+    { label: 'Kurang dari (<)', value: '<' },
+    { label: 'Sama dengan (=)', value: '=' },
+    { label: 'Lebih dari sama dengan (≥)', value: '>=' },
+    { label: 'Kurang dari sama dengan (≤)', value: '<=' },
+];
+const qtyOpBox = ref(String(props.filters.qty_op ?? '') || '>');
+const qtyValueBox = ref(String(props.filters.qty_value ?? ''));
+
+function onQtyOpChange(value) {
+    qtyOpBox.value = value ? String(value) : '';
+    if (hasQtyFilter.value) {
+        query.setFilters({ qty_op: qtyOpBox.value || '>' });
+    }
+}
+
+function onQtyValueChange() {
+    const raw = String(qtyValueBox.value ?? '').trim();
+    const value = raw === '' ? '' : String(Number(raw));
+    qtyValueBox.value = value;
+    query.setFilters({ qty_op: value === '' ? '' : qtyOpBox.value || '>', qty_value: value });
+}
+
 function resetFilter() {
     searchBox.value = '';
+    qtyOpBox.value = '>';
+    qtyValueBox.value = '';
     query.setSearch('', 0);
-    query.setFilters({ product: '' });
+    query.setFilters({ product: '', qty_op: '', qty_value: '' });
 }
 
 const columns = [
@@ -162,6 +196,12 @@ loadProductOptions();
                 <FormField label="Produk">
                     <SearchableSelect :model-value="query.filters.value.product" :options="productOptions" :loading="loadingProducts" placeholder="Semua Product" @update:model-value="query.setFilters({ product: $event })" />
                 </FormField>
+                <FormField label="Stok">
+                    <div class="flex gap-2">
+                        <SearchableSelect :model-value="qtyOpBox" :options="qtyOpOptions" placeholder="Operator" class="min-w-0 flex-1" @update:model-value="onQtyOpChange" />
+                        <Input v-model="qtyValueBox" type="number" min="0" step="any" placeholder="Qty" class="w-24" @blur="onQtyValueChange" @keydown.enter.prevent="$event.target.blur()" />
+                    </div>
+                </FormField>
             </template>
         </TableToolbar>
         <DataTable
@@ -175,7 +215,7 @@ loadProductOptions();
             :per-page="query.perPage.value"
             :per-page-options="perPageOptions"
             empty-title="Lot tidak ditemukan"
-            empty-message="Ubah kata kunci atau filter produk."
+            empty-message="Ubah kata kunci atau filter produk/stok."
             @update:page="query.setPage"
             @update:per-page="query.setPerPage"
         >
