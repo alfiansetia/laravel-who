@@ -372,6 +372,8 @@ Route::get('ed-pendeks/stock-products', [EdPendekController::class, 'stockProduc
     ->name('ed_pendeks.stock_products');
 Route::get('ed-pendeks/stock-lots', [EdPendekController::class, 'stockLots'])
     ->name('ed_pendeks.stock_lots');
+Route::get('ed-pendeks/stock-expiring', [EdPendekController::class, 'stockExpiring'])
+    ->name('ed_pendeks.stock_expiring');
 Route::post('ed-pendeks/import-stock', [EdPendekController::class, 'importStock'])
     ->name('ed_pendeks.import_stock');
 Route::get('ed-pendeks/by-date', [EdPendekController::class, 'byDate'])

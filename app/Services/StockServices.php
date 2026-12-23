@@ -90,8 +90,13 @@ class StockServices
      * Pengganti N+1 query lot($id) per produk untuk kebutuhan opname lot:
      * 1 request search_read per halaman per lokasi, lalu agregat
      * quantity per (produk, lot, expired) di PHP.
+     *
+     * Bila $expiryCutoff (datetime string) diisi, filter
+     * `itds_expired <= cutoff` dikirim ke domain Odoo agar baris yang
+     * kembali jauh lebih sedikit; pemanggil tetap wajib menyaring ulang
+     * per tanggal lokal karena nilai tersimpan dalam UTC.
      */
-    public function lotBulk(array|string|null $locations = [], int $batchSize = 2000)
+    public function lotBulk(array|string|null $locations = [], int $batchSize = 2000, ?string $expiryCutoff = null)
     {
         $locations = self::normalizeLocations($locations);
         $domain = array_merge(
@@ -99,6 +104,11 @@ class StockServices
             self::locationOr([], $locations),
             [['quantity', '>', 0]],
         );
+
+        if ($expiryCutoff !== null && $expiryCutoff !== '') {
+            $domain[] = ['itds_expired', '!=', false];
+            $domain[] = ['itds_expired', '<=', $expiryCutoff];
+        }
 
         $records = collect();
         $offset = 0;

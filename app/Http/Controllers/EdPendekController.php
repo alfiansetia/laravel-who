@@ -280,6 +280,72 @@ class EdPendekController extends Controller
     }
 
     /**
+     * JSON: semua lot stok Odoo lintas produk dengan ED tidak lebih dari
+     * 6 bulan setelah tanggal laporan (termasuk sudah expired), qty > 0,
+     * untuk lokasi terpilih. Sumbernya stock.quant (lot_id + location_id
+     * + itds_expired sekaligus) — bukan stock.production.lot yang tidak
+     * punya lokasi/ED per lokasi. Filter cutoff dikirim ke domain Odoo,
+     * lalu disaring lagi di PHP per tanggal lokal agar selisih zona
+     * waktu tidak menggeser batas 6 bulan.
+     */
+    public function stockExpiring(Request $request, StockServices $stock): JsonResponse
+    {
+        $data = $request->validate([
+            'report_date' => ['nullable', 'date_format:Y-m-d'],
+            'location' => ['nullable'],
+        ]);
+
+        $reportDate = Carbon::parse($data['report_date'] ?? now()->toDateString())->startOfDay();
+        // addMonths (overflow) sama seperti perilaku setMonth di frontend.
+        $cutoffDate = $reportDate->copy()->addMonths(6)->toDateString();
+
+        $locations = $this->stockLocations($data['location'] ?? null);
+
+        $lots = $stock->lotBulk($locations, 2000, Carbon::parse($cutoffDate)->endOfDay()->format('Y-m-d H:i:s'))
+            ->filter(function (array $row) use ($cutoffDate): bool {
+                if ((float) ($row['quantity'] ?? 0) <= 0) {
+                    return false;
+                }
+
+                [$expiryDate] = $this->parseStockExpiry($row['expired'] ?? null);
+
+                return $expiryDate !== null && $expiryDate <= $cutoffDate;
+            })
+            ->values();
+
+        $localProductIds = Product::query()->get(['id', 'code'])
+            ->mapWithKeys(fn (Product $product): array => [$this->normalizeCode((string) $product->code) => $product->id]);
+
+        $rows = $lots
+            ->groupBy(fn (array $row): string => ($row['id'] ?? 0).'|'.($row['code'] ?? '').'|'.($row['name'] ?? ''))
+            ->flatMap(function ($group) use ($localProductIds): array {
+                $first = $group->first();
+                $code = (string) ($first['code'] ?? '');
+                $productId = $localProductIds[$this->normalizeCode($code)] ?? null;
+
+                return array_map(fn (array $lot): array => [
+                    'odoo_id' => $first['id'] ?? null,
+                    'product_id' => $productId,
+                    'code' => $code,
+                    'name' => (string) ($first['name'] ?? ''),
+                    'lot' => $lot['lot'],
+                    'expiry_date' => $lot['expiry_date'],
+                    'expiry_is_month_only' => $lot['expiry_is_month_only'],
+                    'quantity' => $lot['quantity'],
+                    'location' => $lot['location'],
+                ], $this->mergeStockLots($group));
+            })
+            ->sortBy([
+                ['code', 'asc'],
+                ['expiry_date', 'asc'],
+                ['lot', 'asc'],
+            ])
+            ->values();
+
+        return $this->sendResponse($rows, 'Success!');
+    }
+
+    /**
      * Simpan baris lot terpilih dari stok sebagai snapshot ED Pendek.
      * Lot yang sama pada report_date yang sama dilewati (duplicate-safe),
      * sisanya di-import dalam satu transaksi.

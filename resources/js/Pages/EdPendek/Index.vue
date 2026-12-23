@@ -464,6 +464,16 @@ function formatImportEd(lot) {
     return String(lot.expiry_date).slice(0, lot.expiry_is_month_only ? 7 : 10).replaceAll('-', '.');
 }
 
+// Batas ED 6 bulan dari tanggal laporan import, sebagai string YYYY-MM-DD.
+function importLimitYmd() {
+    if (!importDate.value) {
+        return '';
+    }
+    const limit = new Date(`${String(importDate.value).slice(0, 10)}T00:00:00`);
+    limit.setMonth(limit.getMonth() + 6);
+    return `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(limit.getDate()).padStart(2, '0')}`;
+}
+
 // Baris lot ditandai kuning bila ED-nya tidak lebih dari 6 bulan setelah
 // tanggal laporan import (termasuk yang sudah lewat); ED kosong/false
 // (null dari backend) tidak ditandai.
@@ -471,11 +481,7 @@ function importLotRowClass(lot) {
     if (!lot.expiry_date || !importDate.value) {
         return '';
     }
-    const base = String(importDate.value).slice(0, 10);
-    const limit = new Date(`${base}T00:00:00`);
-    limit.setMonth(limit.getMonth() + 6);
-    const limitYmd = `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(limit.getDate()).padStart(2, '0')}`;
-    return String(lot.expiry_date).slice(0, 10) <= limitYmd ? 'bg-yellow-100' : '';
+    return String(lot.expiry_date).slice(0, 10) <= importLimitYmd() ? 'bg-yellow-100' : '';
 }
 
 function openImport() {
@@ -487,6 +493,7 @@ function openImport() {
     selectedImportProduct.value = null;
     importLotKeys.value = [];
     importErrors.value = {};
+    clearExpiringLots();
     preloadImportProducts();
     importTab.value = 'stock';
     previousDate.value = '';
@@ -566,6 +573,7 @@ function clearImportSelection() {
 function onImportLocationsChange(value) {
     importLocations.value = Array.isArray(value) ? value.map(String) : [];
     clearImportSelection();
+    clearExpiringLots();
     importProductOptions.value = [];
     knownImportProducts.value = new Map();
     preloadImportProducts();
@@ -586,6 +594,70 @@ function selectAllImportLots() {
     importLotKeys.value = importLots.value.map((lot) => lot._key);
 }
 
+// Cek stok ED < 6 bulan: semua produk pada lokasi terpilih dengan
+// ED <= tanggal laporan + 6 bulan (termasuk sudah expired), qty > 0.
+const expiringRows = ref([]);
+const expiringLoaded = ref(false);
+const expiringLoading = ref(false);
+const expiringKeys = ref([]);
+
+const expiringColumns = [
+    { key: 'code', label: 'Item', wrap: true, maxWidth: '280px' },
+    { key: 'lot', label: 'Lot' },
+    { key: 'expiry', label: 'ED' },
+    { key: 'quantity', label: 'Qty', align: 'right' },
+    { key: 'location', label: 'Lokasi' },
+];
+
+const selectedExpiringLots = computed(() => expiringRows.value.filter((lot) => expiringKeys.value.map(String).includes(String(lot._key))));
+const expiringItemCount = computed(() => new Set(expiringRows.value.map((row) => row.code)).size);
+const expiringCutoffLabel = computed(() => importLimitYmd().replaceAll('-', '.'));
+
+function expiringRowClass(lot) {
+    if (!lot.expiry_date || !importDate.value) {
+        return '';
+    }
+    return String(lot.expiry_date).slice(0, 10) <= String(importDate.value).slice(0, 10) ? 'bg-red-100' : 'bg-yellow-100';
+}
+
+async function loadExpiringLots() {
+    expiringLoading.value = true;
+    try {
+        const res = await web.get('/ed-pendeks/stock-expiring', {
+            params: { location: importLocations.value, report_date: importDate.value || undefined },
+            block: true,
+            silent: true,
+        });
+        expiringRows.value = (res.data?.data ?? []).map((lot, i) => ({ ...lot, _key: String(i) }));
+        expiringLoaded.value = true;
+        expiringKeys.value = [];
+        if (expiringRows.value.length === 0) {
+            toast.warning('Tidak ada stok dengan ED ≤ 6 bulan pada lokasi terpilih.');
+        }
+    } catch (e) {
+        expiringRows.value = [];
+        expiringLoaded.value = false;
+        expiringKeys.value = [];
+        toast.error(e.response?.data?.message ?? 'Gagal memuat stok ED < 6 bulan.');
+    } finally {
+        expiringLoading.value = false;
+    }
+}
+
+function selectAllExpiringLots() {
+    expiringKeys.value = expiringRows.value.map((lot) => lot._key);
+}
+
+function clearExpiringLots() {
+    expiringRows.value = [];
+    expiringLoaded.value = false;
+    expiringKeys.value = [];
+}
+
+function onImportDateChange() {
+    clearExpiringLots();
+}
+
 async function submitImportItems(items) {
     importErrors.value = {};
     const payload = {
@@ -604,6 +676,7 @@ async function submitImportItems(items) {
         // Modal tetap terbuka agar bisa lanjut import; bersihkan centang yang
         // sudah diproses supaya tidak ter-import dua kali.
         importLotKeys.value = [];
+        expiringKeys.value = [];
         previousKeys.value = [];
         reportDateFilter.value = importDate.value;
         query.setFilters({ report_date: importDate.value });
@@ -620,14 +693,26 @@ async function submitImportItems(items) {
 
 async function saveImport() {
     const product = selectedImportProduct.value;
-    if (!product || selectedImportLots.value.length === 0) {
-        toast.warning('Pilih produk dan minimal 1 lot dulu.');
-        return;
+    const items = [];
+
+    if (product) {
+        items.push(...selectedImportLots.value.map((lot) => ({
+            product_id: product.product_id ?? null,
+            item_code: product.code ?? '',
+            description: product.name ?? '',
+            parent_code: '',
+            lot_number: lot.lot || '-',
+            expiry_date: lot.expiry_date || null,
+            expiry_is_month_only: Boolean(lot.expiry_is_month_only),
+            qty: Math.round(Number(lot.quantity ?? 0)),
+            remark: '',
+        })));
     }
-    await submitImportItems(selectedImportLots.value.map((lot) => ({
-        product_id: product.product_id ?? null,
-        item_code: product.code ?? '',
-        description: product.name ?? '',
+
+    items.push(...selectedExpiringLots.value.map((lot) => ({
+        product_id: lot.product_id ?? null,
+        item_code: lot.code ?? '',
+        description: lot.name ?? '',
         parent_code: '',
         lot_number: lot.lot || '-',
         expiry_date: lot.expiry_date || null,
@@ -635,6 +720,13 @@ async function saveImport() {
         qty: Math.round(Number(lot.quantity ?? 0)),
         remark: '',
     })));
+
+    if (items.length === 0) {
+        toast.warning('Pilih minimal 1 lot dulu.');
+        return;
+    }
+
+    await submitImportItems(items);
 }
 
 // Tab "Tanggal Sebelumnya": salin baris ED Pendek dari laporan tanggal lain.
@@ -882,7 +974,7 @@ query.fetch();
                 <div class="flex flex-wrap items-end justify-between gap-3">
                     <ModalTabs v-model="importTab" :tabs="importTabs" />
                     <FormField label="Tanggal Laporan" required :error="importErrors.report_date?.[0]">
-                        <DatePicker v-model="importDate" placeholder="Pilih tanggal laporan..." />
+                        <DatePicker v-model="importDate" placeholder="Pilih tanggal laporan..." @change="onImportDateChange" />
                     </FormField>
                 </div>
 
@@ -905,6 +997,44 @@ query.fetch();
                                 <Button variant="outline" :disabled="!selectedImportProductKey || importDetailLoading" @click="refreshImportDetail"><Search /> Cari</Button>
                             </div>
                         </FormField>
+                    </div>
+
+                    <div class="space-y-2 rounded-lg border p-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-sm text-muted-foreground">
+                                Semua lot stok (qty > 0) pada lokasi terpilih dengan ED ≤ 6 bulan dari tanggal laporan{{ expiringCutoffLabel ? ` (≤ ${expiringCutoffLabel})` : '' }}, termasuk yang sudah expired.
+                            </p>
+                            <div class="flex gap-2">
+                                <Button variant="outline" size="sm" :disabled="expiringLoading" @click="loadExpiringLots"><CalendarClock /> Cek ED &lt; 6 Bulan</Button>
+                                <Button v-if="expiringRows.length" variant="ghost" size="sm" @click="selectAllExpiringLots">Pilih semua lot</Button>
+                            </div>
+                        </div>
+                        <template v-if="expiringLoaded">
+                            <p class="text-sm text-muted-foreground">{{ expiringRows.length }} lot · {{ expiringItemCount }} item</p>
+                            <DataTable
+                                :columns="expiringColumns"
+                                :rows="expiringRows"
+                                row-key="_key"
+                                :row-class="expiringRowClass"
+                                :selected="expiringKeys"
+                                selectable
+                                :total="expiringRows.length"
+                                :total-pages="1"
+                                :per-page="Math.max(expiringRows.length, 10)"
+                                empty-title="Tidak ada lot ED < 6 bulan"
+                                empty-message="Tidak ada stok dengan ED ≤ 6 bulan pada lokasi terpilih."
+                                @update:selected="expiringKeys = $event"
+                            >
+                                <template #cell-code="{ row }">
+                                    <span class="font-medium">{{ row.code }}</span>
+                                    <span class="ml-1 text-muted-foreground">{{ row.name }}</span>
+                                </template>
+                                <template #cell-expiry="{ row }">{{ formatImportEd(row) }}</template>
+                                <template #cell-quantity="{ row }">
+                                    <Input v-model="row.quantity" type="number" min="0" step="1" class="ml-auto h-8 w-24 text-right" />
+                                </template>
+                            </DataTable>
+                        </template>
                     </div>
 
                     <template v-if="selectedImportProduct">
@@ -976,7 +1106,7 @@ query.fetch();
             </div>
             <template #footer>
                 <Button variant="ghost" @click="importOpen = false">Batal</Button>
-                <Button v-if="importTab === 'stock'" :disabled="selectedImportLots.length === 0" @click="saveImport"><Upload /> Import Terpilih{{ selectedImportLots.length ? ` (${selectedImportLots.length})` : '' }}</Button>
+                <Button v-if="importTab === 'stock'" :disabled="selectedImportLots.length === 0 && selectedExpiringLots.length === 0" @click="saveImport"><Upload /> Import Terpilih{{ (selectedImportLots.length + selectedExpiringLots.length) ? ` (${selectedImportLots.length + selectedExpiringLots.length})` : '' }}</Button>
                 <Button v-else :disabled="selectedPreviousRows.length === 0" @click="savePreviousImport"><Upload /> Import Terpilih{{ selectedPreviousRows.length ? ` (${selectedPreviousRows.length})` : '' }}</Button>
             </template>
         </AppModal>
