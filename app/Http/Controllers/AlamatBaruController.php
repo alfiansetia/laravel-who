@@ -8,6 +8,7 @@ use App\Models\Koli;
 use App\Models\KoliItem;
 use App\Models\Product;
 use App\Services\DoServices;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -69,6 +70,36 @@ class AlamatBaruController extends Controller
             'title' => 'List Alamat Baru',
             'filters' => $request->only(['search', 'page']),
         ]);
+    }
+
+    /**
+     * Pasangan UP + telepon unik untuk picker form Alamat Baru.
+     * GET /alamat-baru/up-options?q=&limit=
+     *
+     * Unik per pasangan: UP yang sama dengan telepon berbeda tetap baris terpisah.
+     * Kata kunci cocok di `up` atau `tlp`.
+     */
+    public function upOptions(Request $request): JsonResponse
+    {
+        $keyword = trim((string) $request->input('q', ''));
+        $limit = min(max((int) $request->input('limit', 50), 1), 100);
+
+        $query = AlamatBaru::query()
+            ->select(['up', 'tlp'])
+            ->whereNotNull('up')
+            ->where('up', '!=', '')
+            ->distinct()
+            ->orderBy('up')
+            ->orderBy('tlp');
+
+        if ($keyword !== '') {
+            $query->where(function ($query) use ($keyword) {
+                $query->where('up', 'like', "%{$keyword}%")
+                    ->orWhere('tlp', 'like', "%{$keyword}%");
+            });
+        }
+
+        return $this->sendResponse($query->limit($limit)->get());
     }
 
     public function create()

@@ -210,6 +210,8 @@ Route::post('alamat-baru/{alamatBaru}/duplicate', [AlamatBaruController::class, 
     ->name('alamat_baru.duplicate');
 Route::post('alamat-baru/{alamatBaru}/bast', [AlamatBaruController::class, 'bast'])
     ->name('alamat_baru.bast');
+Route::get('alamat-baru/up-options', [AlamatBaruController::class, 'upOptions'])
+    ->name('alamat_baru.up_options');
 Route::resource('alamat-baru', AlamatBaruController::class)
     ->names('alamat_baru')
     ->only(['index', 'create', 'edit', 'show', 'store', 'update', 'destroy']);

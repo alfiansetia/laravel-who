@@ -1,8 +1,9 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowLeft, Save, Search } from '@lucide/vue';
+import { ArrowLeft, Database, Save, Search } from '@lucide/vue';
 import PageHeader from '@/components/PageHeader.vue';
+import AppModal from '@/components/AppModal.vue';
 import FormField from '@/components/FormField.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import Button from '@/components/ui/Button.vue';
@@ -185,6 +186,54 @@ async function pickDo(val) {
     });
 }
 
+// Picker UP dari DB: pasangan UP + telepon unik (server yang meng-unikkan).
+const upPickerOpen = ref(false);
+const upSearch = ref('');
+const upOptions = ref([]);
+const upLoading = ref(false);
+let upSearchTimer = null;
+let upFetchedQuery = null;
+
+async function fetchUpOptions() {
+    clearTimeout(upSearchTimer);
+    upFetchedQuery = upSearch.value.trim();
+    upLoading.value = true;
+    try {
+        const res = await web.get('/alamat-baru/up-options', { params: { q: upSearch.value.trim(), limit: 50 }, silent: true });
+        const body = res.data?.data ?? res.data ?? [];
+        upOptions.value = Array.isArray(body) ? body : (body.data ?? []);
+    } catch (e) {
+        upOptions.value = [];
+        toast.error(e.response?.data?.message ?? 'Gagal mengambil UP dari DB.');
+    } finally {
+        upLoading.value = false;
+    }
+}
+
+// UP terisi → langsung cari kata itu; UP kosong → modal terbuka untuk mencari di dalamnya.
+function openUpPicker() {
+    upSearch.value = form.value.up.trim();
+    upPickerOpen.value = true;
+    fetchUpOptions();
+}
+
+// Debounce via watch(upSearch) — bukan @input yang tidak terpicu pada Input v-model.
+watch(upSearch, () => {
+    clearTimeout(upSearchTimer);
+    upSearchTimer = setTimeout(() => {
+        if (upSearch.value.trim() !== upFetchedQuery) {
+            fetchUpOptions();
+        }
+    }, 500);
+});
+
+function pickUp(option) {
+    form.value.up = option.up ?? '';
+    form.value.tlp = option.tlp ?? '';
+    upPickerOpen.value = false;
+    toast.success('UP dan telepon diambil dari DB.');
+}
+
 function setEpur(val) {
     form.value.epur = val;
 }
@@ -280,7 +329,10 @@ defineExpose({ form, save });
                     <Input v-model="form.total_koli" type="number" min="0" placeholder="Total Koli" />
                 </FormField>
                 <FormField label="UP">
-                    <Input v-model="form.up" placeholder="UP" />
+                    <div class="flex gap-2">
+                        <Input v-model="form.up" placeholder="UP" class="min-w-0 flex-1" />
+                        <Button variant="outline" size="sm" title="Ambil UP dari DB" @click="openUpPicker"><Database /></Button>
+                    </div>
                 </FormField>
                 <FormField label="Tlp">
                     <Input v-model="form.tlp" placeholder="Tlp" />
@@ -310,5 +362,27 @@ defineExpose({ form, save });
                 </FormField>
             </div>
         </div>
+        <AppModal v-model:open="upPickerOpen" title="Ambil UP & Telepon dari DB" size="md">
+            <div class="space-y-3">
+                <Input v-model="upSearch" autofocus type="search" placeholder="Cari UP / telepon..." @keyup.enter="fetchUpOptions" />
+                <p v-if="upLoading" class="text-sm text-muted-foreground">Memuat...</p>
+                <div v-else-if="upOptions.length" class="max-h-80 space-y-2 overflow-y-auto pr-1">
+                    <button
+                        v-for="option in upOptions"
+                        :key="`${option.up}|${option.tlp ?? ''}`"
+                        type="button"
+                        class="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        @click="pickUp(option)"
+                    >
+                        <span class="min-w-0 truncate text-sm font-medium">{{ option.up }}</span>
+                        <span class="shrink-0 font-mono text-sm text-muted-foreground">{{ option.tlp || '-' }}</span>
+                    </button>
+                </div>
+                <p v-else class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tidak ada UP yang cocok di DB.</p>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="upPickerOpen = false">Batal</Button>
+            </template>
+        </AppModal>
     </div>
 </template>
