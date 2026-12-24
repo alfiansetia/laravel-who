@@ -820,6 +820,7 @@ async function doUpload() {
         uploadImported.value = 0;
         uploadDone.value = false;
         let imported = 0;
+        let authStopped = false;
         uploadPct.value = 20;
         uploadText.value = `${dataRows.length} baris ditemukan. Mengirim ke server...`;
         for (let b = 0; b < total; b++) {
@@ -835,6 +836,16 @@ async function doUpload() {
                 uploadImported.value = imported;
             } catch (e) {
                 uploadFailed.value.push(failedEntry(batchNo, slice, e));
+                // 401 (belum login/sesi berakhir): batch berikutnya pasti ditolak juga —
+                // stop total, tandai sisanya gagal tanpa mengirim agar bisa di-retry setelah login.
+                // Error lain (422/500/429 habis retry) tetap lanjut ke batch berikutnya.
+                if (batchErrorInfo(e).status === 401) {
+                    authStopped = true;
+                    for (let r = b + 1; r < total; r++) {
+                        uploadFailed.value.push(failedEntry(r + 1, dataRows.slice(r * BATCH, (r + 1) * BATCH), e));
+                    }
+                    break;
+                }
             }
             // Jeda antar batch agar tidak menabrak throttle:api (60/menit).
             if (b < total - 1 && !importCancelled) {
@@ -848,7 +859,10 @@ async function doUpload() {
         uploadPct.value = 100;
         uploadDone.value = true;
         const failed = uploadFailed.value.length;
-        if (failed > 0) {
+        if (authStopped) {
+            uploadText.value = `Dihentikan: belum login / sesi berakhir — ${failed} batch belum terkirim. Login dulu, lalu klik "Retry gagal".`;
+            toast.error('Upload dihentikan: belum login. Login dulu, lalu retry batch yang gagal.');
+        } else if (failed > 0) {
             uploadText.value = `Selesai dengan ${failed} batch gagal — ${imported} / ${dataRows.length} baris diimport.`;
             toast.warning(`${imported} baris diimport (${failed} batch gagal — bisa retry di bawah).`);
         } else {
@@ -885,8 +899,10 @@ async function retryFailed() {
     uploadFailed.value = [];
     const total = pending.length;
     let done = 0;
+    let authStopped = false;
     for (const item of pending) {
-        if (importCancelled) {
+        // Cancel/401: item sisanya tidak dikirim, kembalikan apa adanya ke daftar gagal.
+        if (importCancelled || authStopped) {
             uploadFailed.value.push(item);
             continue;
         }
@@ -899,8 +915,12 @@ async function retryFailed() {
             done++;
         } catch (e) {
             uploadFailed.value.push(failedEntry(item.batchNo, slice, e));
+            // 401: retry berikutnya pasti ditolak juga — stop, sisanya dipertahankan di daftar gagal.
+            if (batchErrorInfo(e).status === 401) {
+                authStopped = true;
+            }
         }
-        if (!importCancelled) {
+        if (!importCancelled && !authStopped) {
             await sleep(800);
         }
     }
@@ -912,6 +932,10 @@ async function retryFailed() {
         setTimeout(() => {
             uploadOpen.value = false;
         }, 1200);
+    } else if (authStopped) {
+        uploadText.value = `Retry dihentikan: belum login / sesi berakhir — ${uploadFailed.value.length} batch belum terkirim. Login dulu, lalu retry lagi.`;
+        toast.error('Retry dihentikan: belum login. Login dulu, lalu retry lagi.');
+        query.fetch();
     } else {
         uploadText.value = `${uploadFailed.value.length} batch masih gagal — ${uploadImported.value} / ${uploadTotalRows.value} baris diimport.`;
         toast.warning(`${uploadFailed.value.length} batch masih gagal. Bisa retry lagi.`);
