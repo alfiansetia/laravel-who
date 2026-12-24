@@ -6,6 +6,8 @@ import AppLayout from '@/components/AppLayout.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import DataTable from '@/components/DataTable.vue';
 import TableToolbar from '@/components/TableToolbar.vue';
+import SearchableSelect from '@/components/SearchableSelect.vue';
+import FormField from '@/components/FormField.vue';
 import Button from '@/components/ui/Button.vue';
 import { useTableQuery } from '@/composables/useTableQuery';
 import { useBlock } from '@/composables/useBlock';
@@ -17,6 +19,7 @@ import { copyRows } from '@/lib/export';
 const props = defineProps({
     title: { type: String, default: 'List BAST' },
     filters: { type: Object, default: () => ({}) },
+    products: { type: Array, default: () => [] },
 });
 
 const toast = useToast();
@@ -25,7 +28,21 @@ const { withBlock } = useBlock();
 const query = useTableQuery((p) => api.get('/basts', { params: p }), {
     search: props.filters.search ?? '',
     page: Number(props.filters.page ?? 1),
+    filters: {
+        product_id: props.filters.product_id ?? '',
+    },
 });
+
+const productOptions = computed(() =>
+    props.products.map((p) => ({ label: `[${p.code}] ${p.name}`, value: String(p.id) })),
+);
+const activeCount = computed(() => (query.filters.value.product_id ? 1 : 0));
+
+function resetFilter() {
+    searchBox.value = '';
+    query.setSearch('', 0);
+    query.setFilters({ product_id: '' });
+}
 
 const searchBox = ref(props.filters.search ?? '');
 
@@ -87,8 +104,13 @@ query.fetch();
                 <Button size="sm" @click="goCreate"><Plus /> Tambah</Button>
             </template>
         </PageHeader>
-        <TableToolbar v-model="searchBox" placeholder="Cari no, DO, nama, kota..." @search="query.setSearch">
+        <TableToolbar v-model="searchBox" placeholder="Cari no, DO, nama, kota..." :active-count="activeCount" @search="query.setSearch" @reset="resetFilter">
             <Button variant="outline" size="sm" @click="query.fetch()"><RefreshCw /> Segarkan</Button>
+            <template #filters>
+                <FormField label="Product">
+                    <SearchableSelect :model-value="query.filters.value.product_id" :options="productOptions" placeholder="Semua Product" @update:model-value="query.setFilters({ product_id: $event })" />
+                </FormField>
+            </template>
         </TableToolbar>
         <DataTable
             :columns="columns"

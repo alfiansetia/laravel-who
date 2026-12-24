@@ -53,12 +53,18 @@ class BastController extends Controller
                 });
             }
 
+            if ($request->filled('product_id')) {
+                $productId = (int) $request->input('product_id');
+                $query->whereHas('details', fn ($q) => $q->where('product_id', $productId));
+            }
+
             return $this->paginatedJson($request, $query, ['id', 'no', 'do', 'name', 'city', 'address', 'created_at']);
         }
 
         return Inertia::render('Bast/Index', [
             'title' => 'List BAST',
-            'filters' => $request->only(['search', 'page']),
+            'filters' => $request->only(['search', 'page', 'product_id']),
+            'products' => Product::query()->select('id', 'code', 'name')->orderBy('code')->get(),
         ]);
     }
 

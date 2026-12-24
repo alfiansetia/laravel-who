@@ -41,6 +41,11 @@ class AlamatBaruController extends Controller
                 });
             }
 
+            if ($request->filled('product_id')) {
+                $productId = (int) $request->input('product_id');
+                $query->whereHas('kolis.items', fn ($q) => $q->where('product_id', $productId));
+            }
+
             $total = (clone $query)->count();
 
             $data = $query->orderBy('id', 'desc')
@@ -68,7 +73,8 @@ class AlamatBaruController extends Controller
 
         return Inertia::render('AlamatBaru/Index', [
             'title' => 'List Alamat Baru',
-            'filters' => $request->only(['search', 'page']),
+            'filters' => $request->only(['search', 'page', 'product_id']),
+            'products' => Product::query()->select('id', 'code', 'name')->orderBy('code')->get(),
         ]);
     }
 
