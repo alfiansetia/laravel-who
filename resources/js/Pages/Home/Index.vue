@@ -70,7 +70,7 @@ const resultCount = computed(() => filteredSections.value.reduce((n, section) =>
                     </span>
                     <span class="ml-1 h-px flex-1 bg-slate-200" aria-hidden="true" />
                 </div>
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     <Link
                         v-for="menu in section.menus"
                         :key="menu.title + menu.url"
