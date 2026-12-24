@@ -18,8 +18,8 @@ import { useClientTable } from '@/composables/useClientTable';
 import { useTableQuery } from '@/composables/useTableQuery';
 import { useToast } from '@/composables/useToast';
 import api from '@/lib/axios';
-import { copyRows, downloadCsv } from '@/lib/export';
-import { cleanLotName, formatExpDate, formatOdooDate, getCode, getDesc, odooName, truncate } from '@/lib/odoo';
+import { copyRows, copyText, downloadCsv } from '@/lib/export';
+import { cleanLotName, formatExpDate, formatOdooDate, getCode, getDesc, odooId, odooName, truncate } from '@/lib/odoo';
 
 const props = defineProps({
     title: { type: String, default: 'IT' },
@@ -56,6 +56,7 @@ const lotTable = useClientTable(null, {
 const detailTabs = computed(() => [
     { value: 'product', label: 'Product', count: productTable.total.value },
     { value: 'lot', label: 'Product Lot', count: lotTable.total.value },
+    { value: 'tabel', label: 'Lot Tabel', count: lotTable.total.value },
 ]);
 
 const activeCount = computed(() => (query.filters.value.gudang ? 1 : 0) + (query.filters.value.product_search ? 1 : 0));
@@ -191,6 +192,76 @@ function lotLabel(row) {
         return exp || '';
     }
     return exp ? `${lot}/${exp}` : lot;
+}
+
+// ---- Tab Lot Tabel: lot per produk disusun per kolom (untuk lampiran Excel) ----
+// Tiap produk mulai kolom baru; lot suatu produk dipecah per kolom maks `tabelRowsPerCol` baris.
+// Misal produk A 13 lot → kolom 1 = 10 baris, kolom 2 = 3 baris; produk B 5 lot → kolom 3 = 5 baris
+// (tidak lanjut ke bawah di kolom 2 produk A).
+const tabelRowsPerCol = ref(10);
+
+function normalizeTabelRows(value) {
+    const n = parseInt(value, 10);
+    if (Number.isNaN(n)) {
+        return 10;
+    }
+    return Math.min(100, Math.max(1, n));
+}
+
+const tabelLots = computed(() => lotTable.filtered.value.map((row) => lotLabel(row)));
+
+// Kolom-kolom hasil pecahan per produk, urutan produk = urutan pertama muncul di daftar lot.
+const tabelColumns = computed(() => {
+    const per = normalizeTabelRows(tabelRowsPerCol.value);
+    const groups = new Map();
+    for (const row of lotTable.filtered.value) {
+        const key = odooId(row.product_id) || odooName(row.product_id);
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+        groups.get(key).push(lotLabel(row));
+    }
+    const columns = [];
+    for (const lots of groups.values()) {
+        for (let i = 0; i < lots.length; i += per) {
+            columns.push(lots.slice(i, i + per));
+        }
+    }
+    return columns;
+});
+const tabelColCount = computed(() => tabelColumns.value.length);
+const tabelGrid = computed(() => {
+    const cols = tabelColumns.value;
+    const per = normalizeTabelRows(tabelRowsPerCol.value);
+    if (cols.length === 0) {
+        return [];
+    }
+    const grid = [];
+    for (let r = 0; r < per; r++) {
+        const line = cols.map((col) => col[r] ?? '');
+        // Buang baris kosong di ekor (semua kolom di baris ini sudah habis).
+        if (line.some((v) => v !== '')) {
+            grid.push(line);
+        }
+    }
+    return grid;
+});
+const tabelExportCols = computed(() => Array.from({ length: tabelColCount.value }, (_, i) => `kolom${i + 1}`));
+const tabelExportRows = computed(() => tabelGrid.value.map((line) => {
+    const obj = {};
+    line.forEach((v, i) => {
+        obj[`kolom${i + 1}`] = v;
+    });
+    return obj;
+}));
+
+function copyTabel() {
+    if (tabelGrid.value.length === 0) {
+        toast.warning('Tidak ada lot untuk disalin.');
+        return;
+    }
+    const text = tabelGrid.value.map((line) => line.join('\t')).join('\n');
+    copyText(text, `${tabelLots.value.length} lot (${tabelColCount.value} kolom) disalin, siap paste ke Excel.`);
 }
 
 // Nilai relasi/many2one Odoo bisa `[id, nama]`, string, atau `false`.
@@ -373,7 +444,7 @@ query.fetch();
                     <template #cell-qty_done="{ row }">{{ row.quantity_done ?? 0 }}</template>
                 </DataTable>
             </div>
-            <div v-else>
+            <div v-else-if="detailTab === 'lot'">
                 <div class="mb-2 grid max-w-xl gap-2 sm:grid-cols-2">
                     <SearchableSelect v-model="lotCodeFilter" :options="lotCodeOptions" placeholder="Select Product Code" />
                     <Button variant="outline" size="sm" @click="lotCodeFilter = ''">Reset</Button>
@@ -406,6 +477,38 @@ query.fetch();
                     <template #cell-lot="{ row }">{{ lotLabel(row) }}</template>
                     <template #cell-qty="{ row }">{{ row.qty_done ?? 0 }}</template>
                 </DataTable>
+            </div>
+            <div v-else>
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <div class="grid max-w-xl flex-1 gap-2 sm:grid-cols-2">
+                        <SearchableSelect v-model="lotCodeFilter" :options="lotCodeOptions" placeholder="Select Product Code" />
+                        <Button variant="outline" size="sm" @click="lotCodeFilter = ''">Reset</Button>
+                    </div>
+                </div>
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <Input :model-value="lotSearchBox" type="search" placeholder="Cari lot..." class="max-w-xs" @input="onLotSearchInput" />
+                    <label class="flex items-center gap-1 text-sm">Baris/kolom:
+                        <Input v-model="tabelRowsPerCol" type="number" min="1" max="100" class="w-20" />
+                    </label>
+                    <Button variant="outline" size="sm" @click="copyTabel"><Copy /> Salin Tabel</Button>
+                    <Button variant="outline" size="sm" @click="downloadCsv(`it-${detail?.name ?? activeRow?.name ?? 'detail'}-lot-tabel`, tabelExportRows, tabelExportCols)"><Download /> CSV</Button>
+                    <span class="text-xs text-muted-foreground">{{ tabelLots.length }} lot → {{ tabelColCount }} kolom × {{ normalizeTabelRows(tabelRowsPerCol) }} baris</span>
+                </div>
+                <div v-if="tabelGrid.length > 0" class="overflow-auto rounded-lg border">
+                    <table class="w-full border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-100">
+                                <th v-for="c in tabelColCount" :key="c" class="border px-2 py-1 text-center font-semibold">Kolom {{ c }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(line, r) in tabelGrid" :key="r" class="odd:bg-white even:bg-slate-50">
+                                <td v-for="(v, c) in line" :key="c" class="border px-2 py-1 font-mono">{{ v }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p v-else class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Lot tidak ditemukan — pilih produk / ubah kata kunci.</p>
             </div>
             <div class="mt-2 space-y-2 border-t pt-2 text-sm">
                 <p><b>Status:</b> <span class="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">{{ detail?.state ?? '-' }}</span></p>

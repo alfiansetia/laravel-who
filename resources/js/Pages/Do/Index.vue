@@ -507,41 +507,52 @@ function lotLabel(row) {
     return exp ? `${lot}/${exp}` : lot;
 }
 
-// ---- Tab Lot Tabel: lot per produk disusun ke bawah per kolom (untuk lampiran Excel) ----
-// Misal 131 lot + 20 baris/kolom = 7 kolom. Isi kolom per kolom: 1-20, 21-40, dst.
-const tabelRowsPerCol = ref(20);
+// ---- Tab Lot Tabel: lot per produk disusun per kolom (untuk lampiran Excel) ----
+// Tiap produk mulai kolom baru; lot suatu produk dipecah per kolom maks `tabelRowsPerCol` baris.
+// Misal produk A 13 lot → kolom 1 = 10 baris, kolom 2 = 3 baris; produk B 5 lot → kolom 3 = 5 baris
+// (tidak lanjut ke bawah di kolom 2 produk A).
+const tabelRowsPerCol = ref(10);
 
 function normalizeTabelRows(value) {
     const n = parseInt(value, 10);
     if (Number.isNaN(n)) {
-        return 20;
+        return 10;
     }
     return Math.min(100, Math.max(1, n));
 }
 
 const tabelLots = computed(() => lotTable.filtered.value.map((row) => lotLabel(row)));
-const tabelColCount = computed(() => {
-    const n = tabelLots.value.length;
+
+// Kolom-kolom hasil pecahan per produk, urutan produk = urutan pertama muncul di daftar lot.
+const tabelColumns = computed(() => {
     const per = normalizeTabelRows(tabelRowsPerCol.value);
-    if (n === 0) {
-        return 0;
+    const groups = new Map();
+    for (const row of lotTable.filtered.value) {
+        const key = odooId(row.product_id) || odooName(row.product_id);
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+        groups.get(key).push(lotLabel(row));
     }
-    return Math.ceil(n / per);
+    const columns = [];
+    for (const lots of groups.values()) {
+        for (let i = 0; i < lots.length; i += per) {
+            columns.push(lots.slice(i, i + per));
+        }
+    }
+    return columns;
 });
+const tabelColCount = computed(() => tabelColumns.value.length);
 const tabelGrid = computed(() => {
-    const items = tabelLots.value;
+    const cols = tabelColumns.value;
     const per = normalizeTabelRows(tabelRowsPerCol.value);
-    const cols = tabelColCount.value;
-    if (items.length === 0 || cols === 0) {
+    if (cols.length === 0) {
         return [];
     }
     const grid = [];
     for (let r = 0; r < per; r++) {
-        const line = [];
-        for (let c = 0; c < cols; c++) {
-            line.push(items[c * per + r] ?? '');
-        }
-        // Buang baris kosong di ekor (kolom terakhir tak penuh).
+        const line = cols.map((col) => col[r] ?? '');
+        // Buang baris kosong di ekor (semua kolom di baris ini sudah habis).
         if (line.some((v) => v !== '')) {
             grid.push(line);
         }
