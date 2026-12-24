@@ -163,8 +163,12 @@
             <div class="training-content" style="font-size: 14px; line-height: 1.5; margin-top: 15px; color: #000;">
                 <p style="margin: 0;">Kami PT. Mitra Asa Pratama telah melakukan training dan pelatihan alat-alat
                     sebagai berikut :</p>
-                <ul style="list-style-type: disc; padding-left: 20px; margin: 5px 0 15px 0;">
-                    @foreach ($data->details as $item)
+                @php
+                    $utama = $data->details->reject->is_kelengkapan;
+                    $kelengkapan = $data->details->filter->is_kelengkapan;
+                @endphp
+                <ul style="list-style-type: disc; padding-left: 20px; margin: 5px 0 {{ $kelengkapan->isNotEmpty() ? '8px' : '15px' }} 0;">
+                    @foreach ($utama as $item)
                         <li>
                             {{ (int) $item->qty }} ({{ ucwords(trim(terbilang($item->qty))) }})
                             {{ $item->satuan }} {{ $item->product->name }} ({{ $item->product->code }})
@@ -174,6 +178,20 @@
                         </li>
                     @endforeach
                 </ul>
+                @if ($kelengkapan->isNotEmpty())
+                    <p style="margin: 10px 0 5px 0;">Kelengkapan Unit :</p>
+                    <ul style="list-style-type: disc; padding-left: 20px; margin: 5px 0 15px 0;">
+                        @foreach ($kelengkapan as $item)
+                            <li>
+                                {{ (int) $item->qty }} ({{ ucwords(trim(terbilang($item->qty))) }})
+                                {{ $item->satuan }} {{ $item->product->name }} ({{ $item->product->code }})
+                                @if ($item->lot)
+                                    SN/Lot : {{ $item->lot }}
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
 
                 <p style="margin: 20px 0 5px 0;">Peserta Training dan Pelatihan</p>
                 <table style="width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 13px;">

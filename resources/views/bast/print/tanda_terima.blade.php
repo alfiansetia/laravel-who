@@ -159,8 +159,12 @@
             </div>
 
             <div class="item-list-container">
+                @php
+                    $utama = $data->details->reject->is_kelengkapan;
+                    $kelengkapan = $data->details->filter->is_kelengkapan;
+                @endphp
                 <ol class="item-list">
-                    @foreach ($data->details as $item)
+                    @foreach ($utama as $item)
                         <li>
                             <span class="item-text">
                                 {{ (int) $item->qty }} ({{ ucwords(trim(terbilang($item->qty))) }}) {{ $item->satuan }}
@@ -172,6 +176,22 @@
                         </li>
                     @endforeach
                 </ol>
+                @if ($kelengkapan->isNotEmpty())
+                    <p style="margin: 12px 0 8px 0; padding-left: 25px;">Kelengkapan Unit :</p>
+                    <ol class="item-list">
+                        @foreach ($kelengkapan as $item)
+                            <li>
+                                <span class="item-text">
+                                    {{ (int) $item->qty }} ({{ ucwords(trim(terbilang($item->qty))) }}) {{ $item->satuan }}
+                                    {{ $item->product->name }} ({{ $item->product->code }})
+                                    @if ($item->lot)
+                                        SN/Lot : {{ $item->lot }}
+                                    @endif
+                                </span>
+                            </li>
+                        @endforeach
+                    </ol>
+                @endif
             </div>
 
             <div class="signature-section">

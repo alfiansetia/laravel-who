@@ -188,7 +188,7 @@ const items = ref([]);
 const itemsLoading = ref(false);
 const itemModalOpen = ref(false);
 const itemEditing = ref(null);
-const itemForm = ref({ product: '', qty: '100', satuan: 'EA', lot: '' });
+const itemForm = ref({ product: '', qty: '100', satuan: 'EA', lot: '', is_kelengkapan: false });
 const itemErrors = ref({});
 
 const satuanOptions = ['Pcs', 'Pck', 'Unit', 'EA', 'Box', 'Btl', 'Vial'].map((s) => ({ label: s, value: s }));
@@ -214,13 +214,13 @@ async function loadItems() {
 
 function openAddItem() {
     itemEditing.value = null;
-    itemForm.value = { product: '', qty: '100', satuan: 'EA', lot: '' };
+    itemForm.value = { product: '', qty: '100', satuan: 'EA', lot: '', is_kelengkapan: false };
     itemErrors.value = {};
     itemModalOpen.value = true;
 }
 function openEditItem(row) {
     itemEditing.value = row;
-    itemForm.value = { product: String(row.product_id ?? row.product?.id ?? ''), qty: String(row.qty ?? ''), satuan: row.satuan ?? 'EA', lot: row.lot ?? '' };
+    itemForm.value = { product: String(row.product_id ?? row.product?.id ?? ''), qty: String(row.qty ?? ''), satuan: row.satuan ?? 'EA', lot: row.lot ?? '', is_kelengkapan: Boolean(row.is_kelengkapan) };
     itemErrors.value = {};
     itemModalOpen.value = true;
 }
@@ -230,9 +230,9 @@ async function saveItem() {
     await withBlock(async () => {
         try {
             if (itemEditing.value) {
-                await web.put(`/detail-basts/${itemEditing.value.id}`, { qty: itemForm.value.qty, satuan: itemForm.value.satuan, lot: itemForm.value.lot }, { block: true });
+                await web.put(`/detail-basts/${itemEditing.value.id}`, { qty: itemForm.value.qty, satuan: itemForm.value.satuan, lot: itemForm.value.lot, is_kelengkapan: itemForm.value.is_kelengkapan }, { block: true });
             } else {
-                await web.post('/detail-basts', { bast: props.bast.id, product: Number(itemForm.value.product), qty: itemForm.value.qty, satuan: itemForm.value.satuan, lot: itemForm.value.lot }, { block: true });
+                await web.post('/detail-basts', { bast: props.bast.id, product: Number(itemForm.value.product), qty: itemForm.value.qty, satuan: itemForm.value.satuan, lot: itemForm.value.lot, is_kelengkapan: itemForm.value.is_kelengkapan }, { block: true });
             }
             toast.success('Item disimpan.');
             itemModalOpen.value = false;
@@ -403,7 +403,7 @@ if (isEdit.value) {
             <div v-else class="divide-y">
                 <div v-for="(row, i) in items" :key="row.id" class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
                     <span class="w-8 text-xs text-slate-500">{{ i + 1 }}</span>
-                    <span class="min-w-40 flex-1"><b>[{{ row.product?.code ?? '-' }}]</b> {{ row.product?.name ?? '-' }}</span>
+                    <span class="min-w-40 flex-1"><b>[{{ row.product?.code ?? '-' }}]</b> {{ row.product?.name ?? '-' }} <span v-if="row.is_kelengkapan" class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700">Kelengkapan</span></span>
                     <span class="font-mono">{{ row.qty ?? '-' }} {{ row.satuan ?? '' }}</span>
                     <span class="font-mono text-xs text-slate-500">{{ row.lot ?? '-' }}</span>
                     <span class="flex gap-1">
@@ -433,6 +433,7 @@ if (isEdit.value) {
                 <FormField label="Lot / Expiration Date (ED)">
                     <Textarea v-model="itemForm.lot" rows="5" placeholder="Masukkan keterangan Lot atau ED..." />
                 </FormField>
+                <label class="flex items-center gap-2 text-sm"><input v-model="itemForm.is_kelengkapan" type="checkbox" class="size-4 accent-primary" /> Kelengkapan</label>
             </div>
             <template #footer>
                 <Button variant="ghost" @click="itemModalOpen = false">Batal</Button>

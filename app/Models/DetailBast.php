@@ -10,12 +10,13 @@ class DetailBast extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['bast_id', 'product_id', 'qty', 'satuan', 'lot', 'order'];
+    protected $fillable = ['bast_id', 'product_id', 'qty', 'satuan', 'lot', 'order', 'is_kelengkapan'];
 
     protected $casts = [
         'bast_id' => 'integer',
         'product_id' => 'integer',
         'order' => 'integer',
+        'is_kelengkapan' => 'boolean',
     ];
 
     public function scopeFilter($query, array $filters)

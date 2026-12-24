@@ -22,6 +22,7 @@ class StoreDetailBastRequest extends FormRequest
             'qty' => 'required|numeric|min:0',
             'lot' => 'nullable|string|max:250',
             'satuan' => 'required|string|in:Pcs,Pck,Unit,EA,Box,Btl,Vial',
+            'is_kelengkapan' => 'boolean',
         ];
     }
 }

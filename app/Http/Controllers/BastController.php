@@ -14,6 +14,7 @@ use App\Models\Product;
 use App\Services\DoServices;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -233,6 +234,8 @@ class BastController extends Controller
 
     public function download(Request $request, Bast $bast)
     {
+        $bast->load('details.product');
+
         if ($request->type == 'training') {
             $path = $this->training($bast);
         } elseif ($request->type == 'bast') {
@@ -350,6 +353,7 @@ class BastController extends Controller
             'lot' => $validated['lot'] ?? null,
             'satuan' => $validated['satuan'],
             'order' => $lastOrder + 1,
+            'is_kelengkapan' => $validated['is_kelengkapan'] ?? false,
         ]);
 
         if ($this->isApi($request)) {
@@ -545,15 +549,61 @@ class BastController extends Controller
         $zipBase->close();
     }
 
+    /**
+     * Kelompokkan item untuk dokumen: utama (is_kelengkapan=false) lebih dulu,
+     * item kelengkapan di bawahnya. Urutan relatif tiap kelompok mengikuti
+     * urutan `order` dari relasi details.
+     *
+     * @return array{0: Collection, 1: Collection}
+     */
+    private function groupedDetails(Bast $bast): array
+    {
+        return [
+            $bast->details->reject->is_kelengkapan,
+            $bast->details->filter->is_kelengkapan,
+        ];
+    }
+
+    private function docxItemText(DetailBast $item): string
+    {
+        $lot = ! empty($item->lot) ? ('SN/Lot : '.$item->lot) : '';
+
+        return $item->qty.' ('.ucfirst(trim(terbilang($item->qty))).') '.$item->satuan.' '.$item->product->name.' ('.$item->product->code.') '.$lot.'.';
+    }
+
+    /**
+     * Baris item Docx: numbering (tanda terima) mulai dari 1 lagi setelah
+     * heading "Kelengkapan", atau bullet (training/bast) mengikuti template.
+     *
+     * @return array<int, array{items: string}>
+     */
+    private function docxItems(Bast $bast, bool $numbered): array
+    {
+        [$utama, $kelengkapan] = $this->groupedDetails($bast);
+
+        $items = [];
+        $no = 1;
+        foreach ($utama as $item) {
+            $prefix = $numbered ? $no++.'. ' : '• ';
+            $items[] = ['items' => htmlspecialchars($prefix.$this->docxItemText($item))];
+        }
+
+        if ($kelengkapan->isNotEmpty()) {
+            $items[] = ['items' => 'Kelengkapan Unit :'];
+            $no = 1;
+            foreach ($kelengkapan as $item) {
+                $prefix = $numbered ? $no++.'. ' : '• ';
+                $items[] = ['items' => htmlspecialchars($prefix.$this->docxItemText($item))];
+            }
+        }
+
+        return $items;
+    }
+
     private function tanda_terima(Bast $bast)
     {
         $file = public_path('master/tanda_terima.docx');
-        $items = [];
-        foreach ($bast->details as $key => $item) {
-            $lot = ! empty($item->lot) ? ('SN/Lot : '.$item->lot) : '';
-            $text = $key + 1 .'. '.$item->qty.' ('.ucfirst(trim(terbilang($item->qty))).') '.$item->satuan.' '.$item->product->name.' ('.$item->product->code.') '.$lot.'.';
-            array_push($items, ['items' => htmlspecialchars($text)]);
-        }
+        $items = $this->docxItems($bast, true);
         $template = new TemplateProcessor($file);
         $template->setValue('name', htmlspecialchars($bast->name));
         $template->setValue('city', htmlspecialchars($bast->city));
@@ -570,12 +620,7 @@ class BastController extends Controller
     private function training(Bast $bast)
     {
         $file = public_path('master/training.docx');
-        $items = [];
-        foreach ($bast->details as $key => $item) {
-            $lot = ! empty($item->lot) ? ('SN/Lot : '.$item->lot) : '';
-            $text = $item->qty.' ('.ucfirst(trim(terbilang($item->qty))).') '.$item->satuan.' '.$item->product->name.' ('.$item->product->code.') '.$lot.'.';
-            array_push($items, ['items' => '• '.htmlspecialchars($text)]);
-        }
+        $items = $this->docxItems($bast, false);
         $template = new TemplateProcessor($file);
         $template->setValue('name', htmlspecialchars($bast->name));
         $template->setValue('city', htmlspecialchars($bast->city));
@@ -592,12 +637,7 @@ class BastController extends Controller
     private function bast(Bast $bast)
     {
         $file = public_path('master/bast.docx');
-        $items = [];
-        foreach ($bast->details as $key => $item) {
-            $lot = ! empty($item->lot) ? ('SN/Lot : '.$item->lot) : '';
-            $text = $item->qty.' ('.ucfirst(trim(terbilang($item->qty))).') '.$item->satuan.' '.$item->product->name.' ('.$item->product->code.') '.$lot.'.';
-            array_push($items, ['items' => '• '.htmlspecialchars($text)]);
-        }
+        $items = $this->docxItems($bast, false);
         $template = new TemplateProcessor($file);
         $template->setValue('name', htmlspecialchars($bast->name));
         $template->setValue('city', htmlspecialchars($bast->city));

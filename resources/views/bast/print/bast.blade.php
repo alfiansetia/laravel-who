@@ -181,8 +181,12 @@
                         Alat yang di instalasi/perbaiki dan uji fungsi adalah sebagai berikut :
                         <div style="margin-top: 5px;">
                             <p style="margin: 0;">Type :</p>
+                            @php
+                                $utama = $data->details->reject->is_kelengkapan;
+                                $kelengkapan = $data->details->filter->is_kelengkapan;
+                            @endphp
                             <ul style="list-style-type: disc; padding-left: 20px; margin: 5px 0 0 0;">
-                                @foreach ($data->details as $item)
+                                @foreach ($utama as $item)
                                     <li>
                                         {{ (int) $item->qty }} ({{ ucwords(trim(terbilang($item->qty))) }})
                                         {{ $item->satuan }} {{ $item->product->name }} ({{ $item->product->code }})
@@ -192,6 +196,20 @@
                                     </li>
                                 @endforeach
                             </ul>
+                            @if ($kelengkapan->isNotEmpty())
+                                <p style="margin: 10px 0 0 0;">Kelengkapan Unit :</p>
+                                <ul style="list-style-type: disc; padding-left: 20px; margin: 5px 0 0 0;">
+                                    @foreach ($kelengkapan as $item)
+                                        <li>
+                                            {{ (int) $item->qty }} ({{ ucwords(trim(terbilang($item->qty))) }})
+                                            {{ $item->satuan }} {{ $item->product->name }} ({{ $item->product->code }})
+                                            @if ($item->lot)
+                                                SN/Lot : {{ $item->lot }}
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
                         </div>
                     </li>
 
