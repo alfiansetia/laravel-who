@@ -17,7 +17,8 @@ npm-debug.log
 yarn-error.log
 /.fleet
 /.idea
-/.vscode
+/.vscode/*
+!/.vscode/mcp.json
 /public/files
 public/firebase-messaging-sw.js
 .DS_Store

@@ -16,6 +16,16 @@ Dokumen kerja migrasi Blade → Vue SPA (Inertia) ada di folder `.ai/` dan WAJIB
 
 Aturan tambahan: scope ini Laravel 13 (PHP 8.3+). Jangan menyarankan API Laravel ≤12 tanpa memeriksa versi terpasang.
 
+## MCP — WAJIB pakai yang sudah ada
+
+Semua AI yang membuka project ini (OpenCode, Codex, Claude Code, Cursor, VS Code/Copilot) WAJIB menggunakan MCP server `laravel-boost` yang sudah terdaftar (`php artisan boost:mcp`, dikonfigurasi di `opencode.json`, `.codex/config.toml`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`). Jangan membuat MCP server baru, jangan mendaftarkan server MCP lain untuk kebutuhan Laravel, dan jangan bypass tool MCP ke shell/tinker bila tool yang sesuai tersedia:
+
+- Awal sesi / butuh versi paket: tool `application-info`
+- API/perilaku Laravel: `search-docs` (sebelum menebak dari ingatan)
+- DB: `database-schema` / `database-query` (bukan SQL mentah via tinker)
+- URL: `get-absolute-url`; Error/log: `last-error` / `browser-logs` / `read-log-entries`
+- `record-rule`: hanya bila user eksplisit meminta rule dicatat
+
 === foundation rules ===
 
 # Laravel Boost Guidelines
