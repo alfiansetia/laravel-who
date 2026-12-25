@@ -67,6 +67,7 @@ Route::middleware(['stateful', 'throttle:api'])->group(function () {
 
     Route::get('stock-opname', [StockController::class, 'opname'])->name('api.stock.opname');
     Route::get('stock-opname-lot', [StockController::class, 'opnameLot'])->name('api.stock.opname_lot');
+    Route::get('stock/lot-expired', [StockController::class, 'lotExpired'])->name('api.stock.lot_expired');
     Route::get('stock/{id}', [StockController::class, 'lot'])->name('api.stock.lot');
     Route::get('stock', [StockController::class, 'index'])->name('api.stock.index');
 

@@ -72,6 +72,7 @@ class HomeController extends Controller
                     ['route' => 'monitor.do', 'icon' => 'Activity', 'title' => 'Monitor DO', 'desc' => 'Pantau DO berjalan'],
                     ['route' => 'suppliers.index', 'icon' => 'Store', 'title' => 'Supplier', 'desc' => 'Daftar supplier dari Odoo'],
                     ['route' => 'lots.index', 'icon' => 'Box', 'title' => 'Lot/SN', 'desc' => 'Daftar Lot/SN'],
+                    ['route' => 'lot_expired.index', 'icon' => 'CalendarClock', 'title' => 'Lot Expired', 'desc' => 'Lot ED ≤ 6 bulan dari Odoo'],
                     ['route' => 'product_odoo.index', 'icon' => 'Box', 'title' => 'Product', 'desc' => 'Daftar Product Odoo'],
                     ['route' => 'lnd.index', 'icon' => 'GraduationCap', 'title' => 'L&D', 'desc' => 'Program Learning & Development'],
                 ]),

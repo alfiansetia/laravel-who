@@ -47,6 +47,7 @@ use Inertia\Inertia;
 Route::get('/home', [HomeController::class, 'index'])->name('home');
 
 Route::get('lots', [LotController::class, 'index'])->name('lots.index');
+Route::get('lot-expired', [StockController::class, 'lotExpired'])->name('lot_expired.index');
 Route::get('stock', [StockController::class, 'index'])->name('stock.index');
 Route::get('gudang', [GudangController::class, 'index'])->name('gudang.index');
 Route::get('lnd', [LndController::class, 'index'])->name('lnd.index');

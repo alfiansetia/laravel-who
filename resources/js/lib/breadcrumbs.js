@@ -24,6 +24,7 @@ const INDEX = {
     'form-qc': { label: 'Form QC', href: '/form-qc' },
     'qc-lots': { label: 'QC Lot', href: '/qc-lots' },
     lots: { label: 'Data Lot', href: '/lots' },
+    'lot-expired': { label: 'Lot Expired', href: '/lot-expired' },
     'product-odoo': { label: 'Product Odoo', href: '/product-odoo' },
     po: { label: 'PO', href: '/po' },
     ri: { label: 'RI', href: '/ri' },

@@ -74,6 +74,7 @@ const mainLinks = [
 
 const odooLinks = [
     { label: 'Lot / SN', route: 'lots.index', match: 'lots.*' },
+    { label: 'Lot Expired', route: 'lot_expired.index', match: 'lot_expired.*' },
     { label: 'Product Odoo', route: 'product_odoo.index', match: 'product_odoo.*' },
     { label: 'Inventory Report', route: 'inventory_report.index', match: 'inventory_report.*' },
     { label: 'Supplier', route: 'suppliers.index', match: 'suppliers.*' },

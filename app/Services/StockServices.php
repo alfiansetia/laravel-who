@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Services\Odoo\OdooClient;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 class StockServices
 {
@@ -94,9 +97,11 @@ class StockServices
      * Bila $expiryCutoff (datetime string) diisi, filter
      * `itds_expired <= cutoff` dikirim ke domain Odoo agar baris yang
      * kembali jauh lebih sedikit; pemanggil tetap wajib menyaring ulang
-     * per tanggal lokal karena nilai tersimpan dalam UTC.
+     * per tanggal lokal karena nilai tersimpan dalam UTC. Bila cutoff
+     * kosong dan $onlyWithExpiry true, hanya filter
+     * `itds_expired != false` yang dikirim (semua ED, tanpa batas atas).
      */
-    public function lotBulk(array|string|null $locations = [], int $batchSize = 2000, ?string $expiryCutoff = null)
+    public function lotBulk(array|string|null $locations = [], int $batchSize = 2000, ?string $expiryCutoff = null, bool $onlyWithExpiry = false)
     {
         $locations = self::normalizeLocations($locations);
         $domain = array_merge(
@@ -108,6 +113,8 @@ class StockServices
         if ($expiryCutoff !== null && $expiryCutoff !== '') {
             $domain[] = ['itds_expired', '!=', false];
             $domain[] = ['itds_expired', '<=', $expiryCutoff];
+        } elseif ($onlyWithExpiry) {
+            $domain[] = ['itds_expired', '!=', false];
         }
 
         $records = collect();
@@ -123,7 +130,7 @@ class StockServices
         } while (count($rows) >= $batchSize);
 
         return $records->map(fn ($item) => static::mapQuantRow($item))
-            ->groupBy(fn ($row) => $row['id'].'|'.($row['lot'] ?? '').'|'.($row['expired'] ?? ''))
+            ->groupBy(fn ($row) => $row['id'].'|'.($row['lot'] ?? '').'|'.($row['expired'] ?? '').'|'.($row['location'] ?? ''))
             ->map(function ($group) {
                 $first = $group->first();
                 $first['quantity'] = $group->sum('quantity');
@@ -136,6 +143,122 @@ class StockServices
                 ['lot', 'asc'],
             ])
             ->values();
+    }
+
+    /**
+     * Semua lot stok dengan ED tidak lebih dari 6 bulan setelah tanggal
+     * acuan (termasuk sudah expired), qty > 0, untuk lokasi terpilih.
+     * Acuan tanggal dan ED yang ditampilkan memakai Asia/Jakarta: nilai
+     * Odoo (UTC) dikonversi ke Jakarta, sedangkan cutoff untuk domain
+     * Odoo dikirim balik sebagai UTC. Filter cutoff dikirim ke domain
+     * Odoo lewat lotBulk(), lalu disaring lagi di PHP per tanggal Jakarta.
+     * Bila $allExpiries true, batas atas 6 bulan ditiadakan: semua lot
+     * yang punya ED dikembalikan.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function expiringLots(array|string|null $locations = [], ?CarbonInterface $referenceDate = null, bool $allExpiries = false): Collection
+    {
+        $reference = $referenceDate !== null
+            ? Carbon::instance($referenceDate)->setTimezone('Asia/Jakarta')->startOfDay()
+            : Carbon::today('Asia/Jakarta');
+        $cutoffDate = $reference->copy()->addMonths(6)->toDateString();
+        $cutoffUtc = $reference->copy()->addMonths(6)->endOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
+
+        return $this->lotBulk($locations, 2000, $allExpiries ? null : $cutoffUtc, $allExpiries)
+            ->map(function (array $row) {
+                [$expiryDate, $monthOnly] = self::parseStockExpiry($row['expired_ori'] ?? $row['expired'] ?? null);
+                $lot = self::normalizeLot((string) ($row['lot'] ?? ''));
+
+                return [
+                    'key' => ($row['id'] ?? '').'|'.$lot.'|'.($row['location'] ?? '').'|'.($expiryDate ?? ''),
+                    'product_id' => $row['id'] ?? null,
+                    'code' => $row['code'] ?? '',
+                    'name' => $row['name'] ?? '',
+                    'lot' => $lot,
+                    'location' => $row['location'] ?? '',
+                    'quantity' => $row['quantity'] ?? 0,
+                    'expiry_date' => $expiryDate,
+                    'expiry_is_month_only' => $monthOnly,
+                ];
+            })
+            ->filter(fn (array $row): bool => (float) ($row['quantity'] ?? 0) > 0
+                && $row['expiry_date'] !== null
+                && ($allExpiries || $row['expiry_date'] <= $cutoffDate))
+            // Lot yang sama setelah titik/koma dibuang (mis. "F2A1." dan
+            // "F2A1", atau "0104," dan "0104") dengan ED + lokasi sama
+            // digabung, qty-nya dijumlahkan — sama seperti
+            // mergeStockLots() di ED Pendek.
+            ->groupBy(fn (array $row): string => ($row['product_id'] ?? '').'|'.$row['lot'].'|'.$row['location'].'|'.$row['expiry_date'].'|'.($row['expiry_is_month_only'] ? '1' : '0'))
+            ->map(function ($group) {
+                $first = $group->first();
+                $first['quantity'] = $group->sum('quantity');
+
+                return $first;
+            })
+            ->values()
+            ->sortBy([
+                ['code', 'asc'],
+                ['expiry_date', 'asc'],
+                ['lot', 'asc'],
+            ])
+            ->values();
+    }
+
+    /**
+     * Bersihkan nama lot dari titik dan koma (termasuk yang menempel
+     * di ujung, mis. "F2A1." / "0104,") dan karakter tak terlihat.
+     * Berbasis EdPendekController::normalizeStockLot(), ditambah koma
+     * agar varian lot yang sama tidak terduplikasi di daftar ini.
+     */
+    private static function normalizeLot(string $lot): string
+    {
+        $lot = (string) preg_replace('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}]/u', '', $lot);
+
+        return trim(str_replace(['.', ','], '', $lot));
+    }
+
+    /**
+     * Parse ED dari baris stok menjadi [tanggal Y-m-d|null, flag
+     * bulan-saja]. Nilai mentah Odoo ("YYYY-MM-DD[ H:i:s]" dalam UTC)
+     * dikonversi ke Asia/Jakarta; format bertitik ("YYYY.MM.DD"/
+     * "YYYY.MM") sudah berupa tanggal kalender sehingga dipakai apa
+     * adanya. Salinan dari EdPendekController::parseStockExpiry()
+     * ditambah konversi timezone agar service ini mandiri.
+     *
+     * @return array{0: string|null, 1: bool}
+     */
+    private static function parseStockExpiry(mixed $expired): array
+    {
+        $value = trim((string) ($expired ?? ''));
+
+        if ($value === '' || strcasecmp($value, 'False') === 0) {
+            return [null, false];
+        }
+
+        try {
+            if (preg_match('/^(\d{4})\.(\d{2})\.(\d{2})$/', $value, $m) === 1) {
+                return [Carbon::createFromFormat('Y-m-d', "{$m[1]}-{$m[2]}-{$m[3]}")->toDateString(), false];
+            }
+
+            if (preg_match('/^(\d{4})\.(\d{2})$/', $value, $m) === 1) {
+                return [Carbon::create((int) $m[1], (int) $m[2], 1)->endOfMonth()->toDateString(), true];
+            }
+
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/', $value, $m) === 1) {
+                $dateTime = Carbon::createFromFormat(
+                    '!Y-m-d H:i:s',
+                    sprintf('%s-%s-%s %s:%s:%s', $m[1], $m[2], $m[3], $m[4] ?? '00', $m[5] ?? '00', $m[6] ?? '00'),
+                    'UTC'
+                );
+
+                return [$dateTime->setTimezone('Asia/Jakarta')->toDateString(), false];
+            }
+        } catch (\Throwable) {
+            return [null, false];
+        }
+
+        return [null, false];
     }
 
     private static function mapQuantRow(array $item): array

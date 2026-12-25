@@ -44,6 +44,29 @@ class StockController extends Controller
     }
 
     /**
+     * Menu Lot Expired: semua lot stok Odoo dengan ED ≤ 6 bulan dari hari
+     * ini (termasuk sudah expired) untuk lokasi terpilih; ?period=all
+     * menarik semua lot yang punya ED tanpa batas atas. Halaman Inertia
+     * publik seperti Stock; penyaringan periode (< 6 bulan, < 3 bulan,
+     * bulan ini, sudah expired) dilakukan di frontend.
+     */
+    public function lotExpired(Request $request, StockServices $stock)
+    {
+        if ($request->wantsJson()) {
+            $locations = $this->normalizeLocations($request->input('location'));
+            // period=all = semua lot yang punya ED; selain itu jendela ≤ 6 bulan.
+            $data = $stock->expiringLots($locations, null, $request->input('period') === 'all');
+
+            return $this->sendResponse($data);
+        }
+
+        return Inertia::render('LotExpired/Index', [
+            'title' => 'Lot Expired',
+            'filters' => $request->only(['location']),
+        ]);
+    }
+
+    /**
      * @return array<int, string>
      */
     private function normalizeLocations(mixed $input): array
