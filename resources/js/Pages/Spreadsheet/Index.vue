@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import { Copy, Download, RefreshCw, Scale } from '@lucide/vue';
 import AppLayout from '@/components/AppLayout.vue';
 import AppModal from '@/components/AppModal.vue';
@@ -11,6 +12,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import Button from '@/components/ui/Button.vue';
+import { useAuthModal } from '@/composables/useAuthModal';
 import { useClientTable } from '@/composables/useClientTable';
 import { useBlock } from '@/composables/useBlock';
 import { useConfirm } from '@/composables/useConfirm';
@@ -25,6 +27,9 @@ const props = defineProps({
 const toast = useToast();
 const { confirm } = useConfirm();
 const { withBlock } = useBlock();
+const page = usePage();
+const { open: openAuthModal } = useAuthModal();
+const envLoggedIn = computed(() => page.props.auth?.envLoggedIn ?? false);
 
 const searchBox = ref('');
 const statusFilter = ref('all');
@@ -145,6 +150,10 @@ function onDownload() {
 }
 
 async function syncRow(row) {
+    if (!envLoggedIn.value) {
+        openAuthModal();
+        return;
+    }
     if (!row.code || isMissingDim(row.p) || isMissingDim(row.l) || isMissingDim(row.t) || isMissingDim(row.b)) {
         toast.warning(`Kode dan P/L/T/B wajib ada untuk ${row.code || 'baris ini'}.`);
         return;
@@ -166,7 +175,7 @@ async function syncRow(row) {
             t: parseDecimal(row.t),
             b: parseDecimal(row.b),
             note: row.note ?? '',
-        });
+        }, { block: true });
         toast.success(res.data?.message ?? 'Data berhasil disimpan.');
     } catch (e) {
         if (e.response?.status !== 422) {
@@ -179,6 +188,10 @@ async function syncRow(row) {
 }
 
 async function syncAll() {
+    if (!envLoggedIn.value) {
+        openAuthModal();
+        return;
+    }
     const ok = await confirm({
         title: 'Sinkron semua data?',
         message: 'Seluruh baris spreadsheet disinkronkan ke database.',
@@ -189,7 +202,7 @@ async function syncAll() {
     }
     syncingAll.value = true;
     try {
-        const res = await api.post('/spreadsheet/sync-all');
+        const res = await api.post('/spreadsheet/sync-all', {}, { block: true });
         toast.success(res.data?.message ?? 'Sinkronisasi selesai.');
         table.fetch();
     } catch (e) {
